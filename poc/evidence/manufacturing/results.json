@@ -2,35 +2,35 @@
   {
     "scenario": "E1 Bill of Materials",
     "expected": "BOM for 1 chair = 2 wood + 8 screws; material cost 12.00",
-    "actual": "BOM-POC-MFG-CHAIR-083007-001 raw_material_cost=12.0 total_cost=12.0 lines=2",
+    "actual": "BOM-POC-MFG-CHAIR-090101-001 raw_material_cost=12.0 total_cost=12.0 lines=2",
     "status": "PASS",
     "evidence": ""
   },
   {
     "scenario": "E2 Work order (Manufacturing User key)",
     "expected": "WO for 10 chairs submitted",
-    "actual": "MFG-WO-2026-00003 status=Not Started qty=10.0",
+    "actual": "MFG-WO-2026-00004 status=Not Started qty=10.0",
     "status": "PASS",
     "evidence": ""
   },
   {
     "scenario": "E3 Material requirements",
     "expected": "Required: 20 wood, 80 screws",
-    "actual": "{'POC-MFG-WOOD-083007': 20.0, 'POC-MFG-SCREW-083007': 80.0}",
+    "actual": "{'POC-MFG-WOOD-090101': 20.0, 'POC-MFG-SCREW-090101': 80.0}",
     "status": "PASS",
     "evidence": ""
   },
   {
     "scenario": "E4 Materials transferred to WIP",
     "expected": "20 wood + 80 screws in WIP; WO transferred qty 10",
-    "actual": "MAT-STE-2026-00024; WO transferred=10.0; WIP wood=20.0 screws=80.0",
+    "actual": "MAT-STE-2026-00031; WO transferred=10.0; WIP wood=20.0 screws=80.0",
     "status": "PASS",
     "evidence": ""
   },
   {
     "scenario": "E5 Manufacture entry: consumption + finished goods",
     "expected": "Consumes 20 wood + 80 screws from WIP; produces 10 chairs; WO Completed",
-    "actual": "MAT-STE-2026-00025; consumed={'POC-MFG-WOOD-083007': 20.0, 'POC-MFG-SCREW-083007': 80.0}; produced=10.0; WO produced=10.0 status=Completed",
+    "actual": "MAT-STE-2026-00032; consumed={'POC-MFG-WOOD-090101': 20.0, 'POC-MFG-SCREW-090101': 80.0}; produced=10.0; WO produced=10.0 status=Completed",
     "status": "PASS",
     "evidence": ""
   },
@@ -51,14 +51,14 @@
   {
     "scenario": "E8 Material consumption traceable",
     "expected": "Wood ledger: receipt +100, transfer -20/+20, consumption -20 from WIP on the Manufacture entry linked to the WO",
-    "actual": "[('MAT-STE-2026-00023', 'Stores - TAM', 100.0), ('MAT-STE-2026-00024', 'Stores - TAM', -20.0), ('MAT-STE-2026-00024', 'Work In Progress - TAM', 20.0), ('MAT-STE-2026-00025', 'Work In Progress - TAM', -20.0)]; manufacture entry work_order=MFG-WO-2026-00003",
+    "actual": "[('MAT-STE-2026-00030', 'Stores - TAM', 100.0), ('MAT-STE-2026-00031', 'Stores - TAM', -20.0), ('MAT-STE-2026-00031', 'Work In Progress - TAM', 20.0), ('MAT-STE-2026-00032', 'Work In Progress - TAM', -20.0)]; manufacture entry work_order=MFG-WO-2026-00004",
     "status": "PASS",
     "evidence": ""
   },
   {
     "scenario": "E9 Manufacturing reflected in accounting",
     "expected": "Manufacture GL: Dr Stock In Hand 30 / Cr Expenses Included In Valuation 30; total stock value (all bins) = Stock In Hand GL balance",
-    "actual": "manufacture GL {'Expenses Included In Valuation - TAM': -30.0, 'Stock In Hand - TAM': 30.0} (debit=30.0 credit=30.0, 2 rows); stock value all warehouses=7150.0; Stock In Hand GL=7150.0",
+    "actual": "manufacture GL {'Stock In Hand - TAM': 30.0, 'Expenses Included In Valuation - TAM': -30.0} (debit=30.0 credit=30.0, 2 rows); stock value all warehouses=9140.0; Stock In Hand GL=9140.0",
     "status": "PASS",
     "evidence": ""
   }

@@ -82,6 +82,7 @@ These were executed in Phase 3 and are not repeated here:
 | C4a2 Buyer cannot bypass the PO workflow with a direct submit | PASS after hardening (**SEC-01**) |
 | C4b Buyer cannot approve own PO | PASS |
 | B6b Employee cannot read another employee | PASS |
+| B6c Employee sees only own salary slips | PASS |
 | B6d Non-HR role cannot read salary slips | PASS |
 | B6e Employee cannot edit own HR record | PASS |
 
