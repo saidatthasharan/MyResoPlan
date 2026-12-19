@@ -9,77 +9,77 @@
   {
     "scenario": "A2 Journal entry posts balanced GL",
     "expected": "Dr Cash 50,000 / Cr Capital Stock 50,000",
-    "actual": "ACC-JV-2026-00015 docstatus=1; GL debit=50000.0 credit=50000.0; {'Cash - TAM': 50000.0, 'Capital Stock - TAM': -50000.0}",
+    "actual": "ACC-JV-2026-00017 docstatus=1; GL debit=50000.0 credit=50000.0; {'Capital Stock - TAM': -50000.0, 'Cash - TAM': 50000.0}",
     "status": "PASS",
     "evidence": ""
   },
   {
     "scenario": "A3 Sales invoice -> receivable + income",
     "expected": "Grand total 10,000; Dr Debtors / Cr Service 10,000; outstanding 10,000",
-    "actual": "ACC-SINV-2026-00008 total=10000.0 outstanding=10000.0; GL {'Debtors - TAM': 10000.0, 'Service - TAM': -10000.0}",
+    "actual": "ACC-SINV-2026-00009 total=10000.0 outstanding=10000.0; GL {'Service - TAM': -10000.0, 'Debtors - TAM': 10000.0}",
     "status": "PASS",
     "evidence": ""
   },
   {
     "scenario": "A4 Purchase invoice -> payable + expense",
     "expected": "Grand total 2,000; Cr Creditors 2,000; outstanding 2,000",
-    "actual": "ACC-PINV-2026-00016 total=2000.0 outstanding=2000.0; GL {'Creditors - TAM': -2000.0, 'Cost of Goods Sold - TAM': 2000.0}",
+    "actual": "ACC-PINV-2026-00018 total=2000.0 outstanding=2000.0; GL {'Cost of Goods Sold - TAM': 2000.0, 'Creditors - TAM': -2000.0}",
     "status": "PASS",
     "evidence": ""
   },
   {
     "scenario": "A5 Customer payment (partial)",
     "expected": "Receive 6,000; invoice outstanding 4,000, status Partly Paid",
-    "actual": "ACC-PAY-2026-00018 paid=6000.0; invoice outstanding=4000.0 status=Partly Paid",
+    "actual": "ACC-PAY-2026-00021 paid=6000.0; invoice outstanding=4000.0 status=Partly Paid",
     "status": "PASS",
     "evidence": ""
   },
   {
     "scenario": "A6 Supplier payment (full)",
     "expected": "Pay 2,000; bill outstanding 0, status Paid",
-    "actual": "ACC-PAY-2026-00019 paid=2000.0; bill outstanding=0.0 status=Paid",
+    "actual": "ACC-PAY-2026-00022 paid=2000.0; bill outstanding=0.0 status=Paid",
     "status": "PASS",
     "evidence": ""
   },
   {
     "scenario": "A7 Accounts Receivable report",
-    "expected": "Row for ACC-SINV-2026-00008 with outstanding 4,000",
-    "actual": "AR rows=9; this invoice outstanding=4000.0",
+    "expected": "Row for ACC-SINV-2026-00009 with outstanding 4,000",
+    "actual": "AR rows=10; this invoice outstanding=4000.0",
     "status": "PASS",
     "evidence": ""
   },
   {
     "scenario": "A8 Accounts Payable report",
-    "expected": "Fully paid bill ACC-PINV-2026-00016 not listed as open",
-    "actual": "AP rows=11; rows for this bill=0",
+    "expected": "Fully paid bill ACC-PINV-2026-00018 not listed as open",
+    "actual": "AP rows=13; rows for this bill=0",
     "status": "PASS",
     "evidence": ""
   },
   {
     "scenario": "A9 Ledger balances reconcile (GL = Trial Balance)",
     "expected": "Total GL debits = credits = Trial Balance totals",
-    "actual": "GL debit=960690.0 credit=960690.0; TB debit=960690.0 credit=960690.0 (257 GL rows)",
+    "actual": "GL debit=1088170.0 credit=1088170.0; TB debit=1088170.0 credit=1088170.0 (299 GL rows)",
     "status": "PASS",
     "evidence": ""
   },
   {
     "scenario": "A10a Profit & Loss reflects transactions",
     "expected": "P&L net profit = GL income - expense",
-    "actual": "GL income=80000.0 expense=352250.0 profit=-272250.0; report profit=-272250.0",
+    "actual": "GL income=90000.0 expense=402490.0 profit=-312490.0; report profit=-312490.0",
     "status": "PASS",
     "evidence": ""
   },
   {
     "scenario": "A10b Balance Sheet balances",
     "expected": "Assets = Liabilities + Equity + current profit; report assets = GL assets = report total credit",
-    "actual": "GL assets=485310.0 liabilities=357560.0 equity=400000.0 profit=-272250.0; report total assets=485310.0 total credit=485310.0",
+    "actual": "GL assets=546240.0 liabilities=408730.0 equity=450000.0 profit=-312490.0; report total assets=546240.0 total credit=546240.0",
     "status": "PASS",
     "evidence": ""
   },
   {
     "scenario": "A11a Accounts User can read invoices via API",
     "expected": "200 with invoice data",
-    "actual": "read ACC-SINV-2026-00008 grand_total=10000.0",
+    "actual": "read ACC-SINV-2026-00009 grand_total=10000.0",
     "status": "PASS",
     "evidence": ""
   },

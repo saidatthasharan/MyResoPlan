@@ -2,21 +2,21 @@
   {
     "scenario": "R1 Loyalty points earned on purchase and redeemed at checkout",
     "expected": "Spend 100 -> 100 points; redeem 50 points (x0.10 = 5.00) on a 50.00 basket -> pays 45.00; points ledger shows the redemption",
-    "actual": "ACC-SINV-2026-00021 earned=[{'loyalty_points': 100}]; ACC-SINV-2026-00022 grand_total=50.0 loyalty_amount=5.0 outstanding=45.0; ledger=[('ACC-SINV-2026-00021', 100), ('ACC-SINV-2026-00022', 45), ('ACC-SINV-2026-00022', -50)] balance=95",
+    "actual": "ACC-SINV-2026-00028 earned=[{'loyalty_points': 100}]; ACC-SINV-2026-00029 grand_total=50.0 loyalty_amount=5.0 outstanding=45.0; ledger=[('ACC-SINV-2026-00028', 100), ('ACC-SINV-2026-00029', 45), ('ACC-SINV-2026-00029', -50)] balance=95",
     "status": "PASS",
     "evidence": ""
   },
   {
     "scenario": "R2 Coupon code gives discount only when entered",
     "expected": "10 x 3.00: without code 30.00; with code 20% off -> 24.00; coupon use count 1",
-    "actual": "no code: ACC-SINV-2026-00023 total=30.0; with code POCSAVE172231: ACC-SINV-2026-00024 total=24.0; used=1",
+    "actual": "no code: ACC-SINV-2026-00030 total=30.0; with code POCSAVE210543: ACC-SINV-2026-00031 total=24.0; used=1",
     "status": "PASS",
     "evidence": ""
   },
   {
     "scenario": "R3 Low stock automatically raises a purchase request",
     "expected": "Stock 10 < reorder level 20 -> scheduled reorder job creates a Purchase Material Request for 50",
-    "actual": "job exit=0; MR lines=[{'parent': 'MAT-MR-2026-00003', 'qty': 50.0, 'warehouse': 'Stores - TBR'}]; type=Purchase docstatus=1",
+    "actual": "job exit=0; MR lines=[{'parent': 'MAT-MR-2026-00004', 'qty': 50.0, 'warehouse': 'Stores - TBR'}]; type=Purchase docstatus=1",
     "status": "PASS",
     "evidence": ""
   },
@@ -30,7 +30,7 @@
   {
     "scenario": "R5 Online shop: product listed, shopper orders from cart (webshop on ext-test)",
     "expected": "Published item appears in shop search; website user adds 3 x 4.00 to cart, places order -> submitted Sales Order 12.00",
-    "actual": "apps webshop=0.0.1 payments=16.0.2; website item=['WEB-ITM-0003', 'POC Green Tea 172231']; search lists=['POC-WEB-TEA-172231']; cart=ok; order SAL-ORD-2026-00003 customer=Synthetic Shopper - 2 docstatus=1 total=12.0",
+    "actual": "apps webshop=0.0.1 payments=16.0.2; website item=['WEB-ITM-0004', 'POC Green Tea 210543']; search lists=['POC-WEB-TEA-210543']; cart=ok; order SAL-ORD-2026-00004 customer=Synthetic Shopper - 3 docstatus=1 total=12.0",
     "status": "PASS",
     "evidence": ""
   }

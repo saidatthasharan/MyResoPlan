@@ -1,22 +1,22 @@
 [
   {
     "scenario": "G1 Service appointment booking (staff + public form)",
-    "expected": "Staff booking 10:00 -> agent assigned + calendar event; public slot list shows 10:00 taken; guest books 11:00 -> appointment + confirmation email queued",
-    "actual": "APMT-POC Garage Customer-0005 status=Open assigned=['poc.service.advisor@tenant-b.example.com'] event=EV00011; slots 2027-01-11: 10:00=False 11:00(before guest)=True; guest APMT-Synthetic Driver 172219-0006 status=Unverified portal=1; email queue=[{'name': 'p7kublro2m'}]",
+    "expected": "Staff booking 14:00 -> agent assigned + calendar event; public slot list shows 14:00 taken; guest books 15:00 -> appointment + confirmation email queued",
+    "actual": "APMT-POC Garage Customer-0007 status=Open assigned=['poc.service.advisor@tenant-b.example.com'] event=EV00016; slots 2027-01-18: 14:00=False 15:00(before guest)=True; guest APMT-Synthetic Driver 210530-0008 status=Unverified portal=1; email queue=[{'name': 's0gv69i93f'}]",
     "status": "PASS",
     "evidence": ""
   },
   {
     "scenario": "G2 Technician hours costed and billed from timesheet",
     "expected": "3.5 h worked x cost 20 = 70.00; 3 billable h x 50 = 150.00; invoice from timesheet 150.00; timesheet marked Billed",
-    "actual": "HR-EMP-00003 TS-2026-00003 hours=3.5 costing=70.0 billable=150.0; ACC-SINV-2026-00020 total=150.0; timesheet status=Billed billed=150.0",
+    "actual": "HR-EMP-00004 TS-2026-00004 hours=3.5 costing=70.0 billable=150.0; ACC-SINV-2026-00027 total=150.0; timesheet status=Billed billed=150.0",
     "status": "PASS",
     "evidence": ""
   },
   {
     "scenario": "G3 Service reminders from a maintenance schedule",
     "expected": "Yearly plan, quarterly -> 4 visit dates + 4 calendar events for staff; first visit recorded from the schedule",
-    "actual": "MAT-MSH-2026-00003 status=Submitted dates=['2027-04-02', '2027-07-02', '2027-10-01', '2027-12-31']; events=4; visit MAT-MVS-2026-00009 status=Fully Completed docstatus=1. NOTE: events are staff calendar entries; no built-in reminder message to the vehicle owner",
+    "actual": "MAT-MSH-2026-00004 status=Submitted dates=['2027-04-02', '2027-07-02', '2027-10-01', '2027-12-31']; events=4; visit MAT-MVS-2026-00011 status=Fully Completed docstatus=1. NOTE: events are staff calendar entries; no built-in reminder message to the vehicle owner",
     "status": "PASS",
     "evidence": ""
   }

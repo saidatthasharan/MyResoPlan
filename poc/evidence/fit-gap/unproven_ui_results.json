@@ -2,7 +2,7 @@
   {
     "scenario": "P8 Employee self-service app works in a phone-size browser",
     "expected": "Employee logs in at /hrms over HTTPS, home shows their name, leave screen opens (screenshots saved)",
-    "actual": "employee HR-EMP-00087; steps=[{'step': 'open /hrms', 'url': 'https://tenant-a.localhost/hrms/login'}, {'step': 'login request', 'status': 200}, {'step': 'after login', 'url': 'https://tenant-a.localhost/hrms/home', 'shows_first_name': True}, {'step': 'leave applications', 'url': 'https://tenant-a.localhost/hrms/leave-applications', 'mentions_leave': True}]; error=None; page_errors=0",
+    "actual": "employee HR-EMP-00098; steps=[{'step': 'open /hrms', 'url': 'https://tenant-a.localhost/hrms/login'}, {'step': 'login request', 'status': 200}, {'step': 'after login', 'url': 'https://tenant-a.localhost/hrms/home', 'shows_first_name': True}, {'step': 'leave applications', 'url': 'https://tenant-a.localhost/hrms/leave-applications', 'mentions_leave': True}]; error=None; page_errors=0",
     "status": "PASS",
     "evidence": ""
   }

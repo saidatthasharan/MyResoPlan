@@ -67,7 +67,7 @@ The adapter is a separate MyMark service. Other MyMark products (MyCuRe first) c
 All of these are site configuration, made with the REST API by `adapters/erpnext-adapter/scripts/provision_tenant.py`. No core files were edited. The script was run on tenant-a and tenant-b.
 - A custom field `mymark_ref` on Customer and Sales Order (Data, unique, read-only, no-copy).
   - Checked: two customers created **without** a reference both saved. Empty values are NULL and do not collide.
-- A user `mymark.adapter@<tenant>.example.com` with the roles Sales User, Stock User, Accounts User and Prepared Report User, plus an API key.
+- A user `mymark.adapter@<tenant>.example.com` with one custom role, **MyMark Adapter** (since G3, 2026-12-19), plus an API key. The role has: Customer read, create and report; Sales Order read, create, write, submit and report; Sales Invoice read and report; Journal Entry, Item, Prepared Report and Stock Ledger Entry read; and access to the Stock Balance and AR Summary reports. Rules were added through Frappe's permission manager, which first copies a document type's standard rules, so other roles keep their rights.
 - Five signed Webhooks: Customer insert and update, Sales Order submit and cancel, Sales Invoice submit.
   - Each sends `Content-Type: application/json`.
   - This was found during testing: Frappe sends no Content-Type on webhooks by default (`webhook.py get_webhook_headers`), so the adapter first refused them with 415. The fix went into provisioning; the adapter still requires JSON.
@@ -83,7 +83,7 @@ All of these are site configuration, made with the REST API by `adapters/erpnext
 |---|---|---|
 | G1 | The rate-limit buckets, report runs, replay set and event feed are held in memory: one instance only, and they are lost on restart. | Use a shared store (Redis or Postgres) for buckets, runs, the dedupe set and an event outbox. |
 | G2 | The adapter itself listens over plain HTTP on 127.0.0.1. | Put it behind TLS or mTLS at the gateway, or terminate TLS in the process. |
-| G3 | Accounts User is broader than needed: it can create invoices and journals. It is required only for the AR Summary report. | Create a custom "MyMark Adapter" role with read-only permissions on the documents and reports used. |
+| G3 | ~~Accounts User is broader than needed.~~ **Fixed 2026-12-19:** replaced by the narrow MyMark Adapter role. It now cannot create invoices, journal entries, payments, stock entries or items, cannot read employees or salary slips, and cannot delete customers. Evidence: `g3-adapter-test-runs.txt`. | — |
 | G4 | Service tokens use a shared secret (HS256). Partly fixed on 2026-12-19: one client and key per environment, and key rotation with up to 3 active keys (test T17). | Move to asymmetric keys (EdDSA/RS256 with JWKS) or mTLS so the adapter holds no signing secret. Add key rotation (several active `kid`s). |
 | G5 | A `jti` can be reused within a token's lifetime of up to 5 minutes. | Add a short-lived `jti` deny-list if single-use tokens are required. |
 | G6 | Events reach subscribers at least once, with 3 retries and then a logged failure; nothing is stored durably. | Add a durable outbox and a dead-letter queue. Subscribers deduplicate on `X-MyMark-Event-Id`. |

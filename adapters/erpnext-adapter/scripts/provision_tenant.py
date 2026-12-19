@@ -31,7 +31,52 @@ sys.path.insert(0, str(HERE.parents[2] / "poc" / "tests"))  # reuse the POC's re
 
 from common import SECRETS, SITES, admin_client  # noqa: E402
 
-ROLES = ["Sales User", "Stock User", "Accounts User", "Prepared Report User"]
+# G3: one narrow custom role instead of Sales User + Stock User + Accounts User + Prepared Report User
+# (Accounts User alone could create invoices and journal entries). Only what the adapter's operations need.
+ADAPTER_ROLE = "MyMark Adapter"
+ROLES = [ADAPTER_ROLE]
+ROLE_PERMS = {
+	"Customer": ["read", "create", "report"],
+	# write: Frappe submits by saving with docstatus=1, so submit alone is refused (found in testing).
+	"Sales Order": ["read", "create", "write", "submit", "report"],
+	"Sales Invoice": ["read", "report"],
+	# read only: the Accounts Receivable Summary report reads journal entries (found in testing).
+	"Journal Entry": ["read"],
+	"Item": ["read"],
+	"Prepared Report": ["read"],
+	"Stock Ledger Entry": ["read", "report"],
+}
+ROLE_REPORTS = ["Stock Balance", "Accounts Receivable Summary"]
+PM = "frappe.core.page.permission_manager.permission_manager"
+
+
+def ensure_adapter_role(c) -> dict:
+	"""Create the role and its permission rules through Frappe's own permission-manager API.
+
+	permission_manager.add first copies a doctype's STANDARD rules into Custom DocPerm, so other roles keep
+	exactly the rights they had. A report's Custom Role list REPLACES its standard role list, so the standard
+	roles are copied in first and the adapter role is added to them.
+	"""
+	if not c.exists("Role", ADAPTER_ROLE):
+		c.insert("Role", {"role_name": ADAPTER_ROLE, "desk_access": 1})
+	for dt, ptypes in ROLE_PERMS.items():
+		have = c.get_list("Custom DocPerm", filters=[["parent", "=", dt], ["role", "=", ADAPTER_ROLE], ["permlevel", "=", 0]], fields=["name"], limit=1)
+		if not have:
+			c.call(f"{PM}.add", {"parent": dt, "role": ADAPTER_ROLE, "permlevel": 0})
+		for pt in ptypes:
+			c.call(f"{PM}.update", {"doctype": dt, "role": ADAPTER_ROLE, "permlevel": 0, "ptype": pt, "value": 1})
+	for rep in ROLE_REPORTS:
+		existing = c.get_list("Custom Role", filters=[["report", "=", rep]], fields=["name"], limit=1)
+		if existing:
+			doc = c.get_doc("Custom Role", existing[0]["name"])
+			roles = [r["role"] for r in doc.get("roles", [])]
+			if ADAPTER_ROLE not in roles:
+				c.update("Custom Role", doc["name"], {"roles": [{"role": r} for r in roles + [ADAPTER_ROLE]]})
+		else:
+			report = c.get_doc("Report", rep)
+			standard = [r["role"] for r in report.get("roles", [])]
+			c.insert("Custom Role", {"report": rep, "ref_doctype": report.get("ref_doctype"), "roles": [{"role": r} for r in standard + [ADAPTER_ROLE]]})
+	return {"role": ADAPTER_ROLE, "doctype_perms": ROLE_PERMS, "reports": ROLE_REPORTS}
 EVENTS = [
 	# (doctype, docevent, MyMark event name)
 	("Customer", "after_insert", "customer.created"),
@@ -68,7 +113,8 @@ def main(tenant: str, adapter_base: str) -> None:
 				"description": "Set by the MyMark ERP adapter (Idempotency-Key of the request that created this record)."})
 		report[f"custom_field:{dt}"] = "present"
 
-	# 2. least-privilege adapter user + API key
+	# 2. least-privilege adapter role, user + API key
+	report["adapter_role"] = ensure_adapter_role(c)
 	email = f"mymark.adapter@{tenant}.example.com"
 	if not c.exists("User", email):
 		c.insert("User", {"email": email, "first_name": "MyMark Adapter", "user_type": "System User", "send_welcome_email": 0,

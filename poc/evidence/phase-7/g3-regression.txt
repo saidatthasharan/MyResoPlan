@@ -1,0 +1,53 @@
+# Regression after G3 (narrow MyMark Adapter role on tenant-a and tenant-b) (2026-12-19T21:09:07Z)
+# Baseline before G3: domain 60/60, security 40/40, integration 4/4, native 6/6, extensions 6/7 (EDU-01), unproven 29/31
+
+## RUN 1: full regression
+accounting: 15/15 passed -> /home/user/mymark-erp-poc/MyResoPlan/poc/evidence/accounting/results.json
+inventory: 10/10 passed -> /home/user/mymark-erp-poc/MyResoPlan/poc/evidence/inventory/results.json
+procurement: 13/13 passed -> /home/user/mymark-erp-poc/MyResoPlan/poc/evidence/procurement/results.json
+manufacturing: 9/9 passed -> /home/user/mymark-erp-poc/MyResoPlan/poc/evidence/manufacturing/results.json
+hr: 13/13 passed -> /home/user/mymark-erp-poc/MyResoPlan/poc/evidence/hr/results.json
+[FAIL] U9 Two-factor authentication required for privileged roles: HTTP 200; keys=['tmp_id', 'verification']; session=False; wrong OTP -> HTTP 401, session=False; setup emails captured=0
+security: 39/40 passed -> /home/user/mymark-erp-poc/MyResoPlan/poc/evidence/security/results.json
+integration: 4/4 passed -> /home/user/mymark-erp-poc/MyResoPlan/poc/evidence/integration/results.json
+native verticals: 6/6 passed -> /home/user/mymark-erp-poc/MyResoPlan/poc/evidence/fit-gap/native_results.json
+[FAIL] X2 Education: fee posting to accounts: ERROR HTTP 500: {'exception': 'MySQLdb.OperationalError: (1054, "Unknown column \'income_account\' in \'SELECT\'")', 'exc_type': 'OperationalError', 'exc': '["Traceback (most recent call last):\\n  File \\"apps/fra
+[FAIL] X4/X5 Hospitality: hotel: ERROR HTTP 417: {'exception': 'hospitality.hotels.doctype.hotel_room_reservation.hotel_room_reservation.HotelRoomUnavailableError: Hotel Rooms of type POC-ROOM-STD are unavailable on 01-04-2027', 'exc_type': 'HotelRoomUnavailab
+extensions: 4/6 passed -> /home/user/mymark-erp-poc/MyResoPlan/poc/evidence/fit-gap/extensions_results.json
+unproven garage: 3/3 passed -> /home/user/mymark-erp-poc/MyResoPlan/poc/evidence/fit-gap/unproven_garage_results.json
+unproven hotel: 2/2 passed -> /home/user/mymark-erp-poc/MyResoPlan/poc/evidence/fit-gap/unproven_hotel_results.json
+unproven people management: 8/8 passed -> /home/user/mymark-erp-poc/MyResoPlan/poc/evidence/fit-gap/unproven_hr_results.json
+unproven manufacturing: 6/6 passed -> /home/user/mymark-erp-poc/MyResoPlan/poc/evidence/fit-gap/unproven_mfg_results.json
+[FAIL] R4 Offline POS available in ERPNext v16 (source check): 9 POS JS files scanned; matches={'navigator.onLine': 0, 'serviceWorker': 0, 'indexedDB': 0, 'localforage': 0, 'offline': 0}. No offline mode in v16 POS: every sale needs the server -> GAP confirmed
+unproven retail: 4/5 passed -> /home/user/mymark-erp-poc/MyResoPlan/poc/evidence/fit-gap/unproven_retail_results.json
+[FAIL] S4b Student report card PDF: no PDF: HTTP 417 ValidationError: frappe.exceptions.ValidationError: SQL functions are not allowed as strings in SELECT: count(student) as count. Use dict syntax like {'COUNT': '*'} instead.
+unproven school: 5/6 passed -> /home/user/mymark-erp-poc/MyResoPlan/poc/evidence/fit-gap/unproven_school_results.json
+unproven UI: 1/1
+
+## Causes of the 2 new RUN 1 failures (neither caused by G3)
+- U9: the local mail catcher (scripts/mailsink.py) was not restarted after the container restart, so the 2FA setup email was not captured (2FA itself worked: no session, wrong OTP -> 401). Restarted the mail catcher.
+- X4/X5: ext-test site (the role change touched only tenant-a/b). Test flaw: a run-number-based January window landed on dates still booked by earlier runs ('rooms unavailable on 01-04-2027'). Fixed in poc/tests/test_extensions.py: pick a window free of submitted bookings; cancel this run's bookings afterwards (verified docstatus 2).
+
+## RUN 2: re-run of the two affected suites
+security: 40/40 passed (U9 PASS, setup emails captured=1)
+extensions: 6/7 passed (X4, X5 PASS; X2 = known EDU-01)
+
+## CRM live suite against the adapter on the narrow role
+ Test Files  12 passed (12)
+      Tests  109 passed (109)
+{
+ "run": "mxuwtc8k",
+ "erpCustomerA": "Deccan Precision Manufacturing (E2E A mxuwtc8k)",
+ "erpSalesOrderA": "SAL-ORD-2026-00017",
+ "eventsReceivedA": [
+  "erp.event.customer.created",
+  "erp.event.customer.updated",
+  "erp.event.sales_order.submitted"
+ ],
+ "erpCustomerB": "Deccan Precision Manufacturing (E2E B mxuwtc8k)",
+ "existingCustomerLinkA": {
+  "erpCustomerId": "POC Customer A1",
+  "outstanding": 36000,
+  "invoices": 9
+ }
+}

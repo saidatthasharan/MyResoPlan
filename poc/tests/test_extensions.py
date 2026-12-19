@@ -88,8 +88,12 @@ try:
 		"item": "POC-ROOM-STD", "amenities": [{"item": "POC-AMEN-WIFI", "billable": 0}]})
 	c.ensure("Hotel Room Pricing", "POC Winter 2026", {"name": "POC Winter 2026", "__newname": "POC Winter 2026", "enabled": 1, "currency": "USD",
 		"from_date": "2026-12-01", "to_date": "2027-01-31", "items": [{"item": "POC-ROOM-STD", "rate": 100}]})
-	# far-future-unique dates per run so availability math is exact
-	day = 1 + int(RUN) % 25
+	# Pick a January window that no SUBMITTED reservation overlaps, so availability math is exact.
+	# (Earlier runs left their bookings in place and a run-number-based day could land on them:
+	# "rooms unavailable on 01-04-2027", 2026-12-19. Runs now also cancel their own bookings below.)
+	held = c.get_list("Hotel Room Reservation", filters=[["docstatus", "=", 1], ["from_date", "<=", "2027-01-31"]],
+		fields=["from_date", "to_date"], limit=500)
+	day = next(d for d in range(1, 29) if not any(r["from_date"] <= f"2027-01-{d + 2:02d}" and r["to_date"] >= f"2027-01-{d:02d}" for r in held))
 	f, t = f"2027-01-{day:02d}", f"2027-01-{day + 2:02d}"
 	# only SUBMITTED reservations hold rooms (docstatus = 1 in get_rooms_booked; run 3 finding)
 	res1 = c.insert_and_submit("Hotel Room Reservation", {"guest_name": "Synthetic Guest 1", "customer": "POC Walk-in Guest", "from_date": f, "to_date": t,
@@ -104,6 +108,8 @@ try:
 	except ERPError as e3:
 		blocked, detail = True, str(e3.body.get("exception", ""))[:160] if isinstance(e3.body, dict) else str(e3)[:160]
 	R.record("X5 Hospitality: overbooking prevented", "2 rooms: 2 submitted bookings accepted, 3rd refused for the same dates", f"{res2['name']} ok; 3rd -> {detail}", blocked)
+	for r in (res1, res2):  # free the rooms again so later runs find open dates
+		c.call("frappe.client.cancel", {"doctype": "Hotel Room Reservation", "name": r["name"]})
 except Exception as e:
 	R.error("X4/X5 Hospitality: hotel", "reservation", e)
 

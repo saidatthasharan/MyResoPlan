@@ -44,7 +44,7 @@
   {
     "scenario": "T7 Shared Redis cache namespaced per site",
     "expected": "Keys prefixed with each site's DB name",
-    "actual": "678 keys; A namespace present=True; B namespace present=True; unprefixed keys=1 ['assets_json']",
+    "actual": "1437 keys; A namespace present=True; B namespace present=True; unprefixed keys=1 ['assets_json']",
     "status": "PASS",
     "evidence": ""
   },

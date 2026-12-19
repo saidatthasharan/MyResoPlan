@@ -1,0 +1,37 @@
+# G3 narrow role: adapter tests after provisioning tenant-a and tenant-b (2026-12-19T21:03:09Z)
+typecheck: 0 errors
+ℹ tests 15
+ℹ pass 15
+ℹ fail 0
+✔ T01 health is public and minimal; security headers set (19.64496ms)
+✔ T02 authentication: no token, bad token, expired token -> 401 with normalized body (6.088397ms)
+✔ T03 authorization: tenant not granted to client and missing scope -> 403 (2.744773ms)
+✔ T04 input validation: bad JSON, unknown fields, bad types, missing Idempotency-Key, wrong content type (6.869534ms)
+✔ T05 create customer in tenant-a is idempotent (201, replay 200, conflicting replay 409) (63.898848ms)
+✔ T06 tenant isolation: tenant-a's customer is invisible to tenant-b (get, search, same key) (110.713593ms)
+✔ T07 items list and sales order create (draft, then submitted) with idempotency (134.294532ms)
+✔ T08 ERP validation errors are normalized (422/404) without tracebacks (20.668448ms)
+✔ T09 invoices and AR summary for an invoiced customer; tenant-b cannot see them (27.246233ms)
+✔ T10 async report: Stock Balance runs as an ERPNext prepared report (202, poll, completed) (2053.948863ms)
+✔ T11 async report: Accounts Receivable Summary (non-prepared, same contract) (1008.123538ms)
+✔ T12 webhooks: ERPNext's signed event for the new customer reaches the adapter and the signed subscriber (4.196833ms)
+✔ T13 webhooks: forged, wrong-tenant and replayed deliveries are rejected or de-duplicated (8.224059ms)
+✔ T14 rate limiting: per tenant+client bucket returns 429 with Retry-After (242.649475ms)
+✔ T15 upstream failures are normalized: unreachable ERP -> 503, untrusted TLS -> 502 (8.757009ms)
+✔ T16 audit log: every request recorded, chain intact, no tokens or secrets in it (1.859047ms)
+✔ T17 key rotation: old and new keys work during overlap; a retired key is refused (12.507939ms)
+ℹ tests 17
+ℹ pass 17
+ℹ fail 0
+
+## Negative checks as the tenant-a adapter user
+[PASS] create Sales Invoice: HTTP 403 PermissionError
+[PASS] create Journal Entry: HTTP 403 PermissionError
+[PASS] create Payment Entry: HTTP 403 PermissionError
+[PASS] create Stock Entry: HTTP 403 PermissionError
+[PASS] create Item: HTTP 403 PermissionError
+[PASS] read Employee list: HTTP 403 PermissionError
+[PASS] read Salary Slip list: HTTP 403 PermissionError
+[PASS] delete Customer: HTTP 403 PermissionError
+[PASS] Accounts User still reads Sales Invoices: 1 row(s)
+deleted diagnostic draft SAL-ORD-2026-00013
