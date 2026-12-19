@@ -1,11 +1,20 @@
 """Phase 5 security tests: tenant isolation, authentication, API access control, sensitive data, configuration.
 
+Version 2 (hardening re-test): login, cookie, lockout, header and TLS checks go through the hardened edge
+(nginx + HTTPS on 127.0.0.1:443, deploy/hardened/). Tenant isolation and API checks still call gunicorn directly
+on 127.0.0.1:8000, which tests the application itself. Baseline results before hardening:
+poc/evidence/security/results-baseline-before-hardening.json.
+
 Run as root on the POC host (reads site DB credentials from site_config.json for the DB-isolation test;
 those values are never printed or logged). Synthetic data only.
 """
 
 import base64
+import http.client
 import json
+import re
+import socket
+import ssl
 import secrets
 import subprocess
 import time
@@ -34,6 +43,29 @@ def raw(path, host, headers=None, method="GET", data=None):
 			return r.status, r.read().decode(errors="replace"), dict(r.headers)
 	except urllib.error.HTTPError as e:
 		return e.code, e.read().decode(errors="replace"), dict(e.headers)
+
+
+CTX = ssl.create_default_context(cafile="/etc/mymark-poc/myresoplan-poc.crt")
+
+
+NOVERIFY = ssl._create_unverified_context()  # only for H2: lets the test reach nginx with a name the certificate does not cover
+
+
+def edge(path, host, headers=None, method="GET", data=None, src="127.0.0.1", ctx=None):
+	"""Request through nginx/HTTPS from a chosen loopback source IP. Returns (status|None, body, headers)."""
+	ctx = ctx or CTX
+	try:
+		sock = socket.create_connection(("127.0.0.1", 443), timeout=60, source_address=(src, 0))
+		conn = http.client.HTTPSConnection(host, 443, context=ctx, timeout=60)
+		conn.sock = ctx.wrap_socket(sock, server_hostname=host)
+		conn.request(method, path, body=data, headers={"Host": host, **(headers or {})})
+		r = conn.getresponse()
+		hdrs = {}
+		for k, v in r.getheaders():
+			hdrs[k.lower()] = (hdrs[k.lower()] + "\n" + v) if k.lower() in hdrs else v
+		return r.status, r.read().decode(errors="replace"), hdrs
+	except Exception as e:  # e.g. nginx closes the connection (444) for unknown hosts
+		return None, f"{type(e).__name__}", {}
 
 
 def tokA():
@@ -105,7 +137,9 @@ R.record("T6 Private files isolated per tenant", "Only B's key on B's host gets 
 	f"{url}: {chk}", chk["B key on B"] == 200 and all(v != 200 for k, v in chk.items() if k != "B key on B"))
 
 # T7: shared Redis: cache keys are namespaced per site DB
-out = subprocess.run(["redis-cli", "-p", "13000", "--scan"], capture_output=True, text=True).stdout.splitlines()
+import os
+_redis_env = {**os.environ, "REDISCLI_AUTH": (SECRETS / "redis-cache-password").read_text().strip()}  # password via env, not argv
+out = subprocess.run(["redis-cli", "-p", "13000", "--scan"], capture_output=True, text=True, env=_redis_env).stdout.splitlines()
 prefixes = {k.split("|")[0] for k in out if "|" in k}
 nsA, nsB = cfgA["db_name"] in prefixes, cfgB["db_name"] in prefixes
 unprefixed = [k for k in out if "|" not in k]
@@ -132,9 +166,14 @@ try:
 finally:
 	A.update("User", "poc.accounts@tenant-a.example.com", {"enabled": 1})
 
-# password policy + lockout on a throwaway user
-email = f"poc.lockout.{RUN}@tenant-a.example.com"
-A.insert("User", {"email": email, "first_name": "Lockout Test", "user_type": "System User", "send_welcome_email": 0, "roles": [{"role": "Stock User"}]})
+# password policy + login tests on throwaway users (all logins go through the hardened edge)
+def new_user(prefix, role):
+	e = f"{prefix}.{RUN}@tenant-a.example.com"
+	A.insert("User", {"email": e, "first_name": prefix.replace("poc.", "").title(), "user_type": "System User", "send_welcome_email": 0, "roles": [{"role": role}]})
+	return e
+
+
+email = new_user("poc.lockout", "Stock User")
 weak_denied, detail = False, ""
 try:
 	A.update("User", email, {"new_password": "12345"})
@@ -145,34 +184,103 @@ R.record("U4 Password policy rejects weak password", "'12345' refused", str(deta
 
 good = "Syn-" + secrets.token_urlsafe(18)
 A.update("User", email, {"new_password": good})
-
-
-def login(pwd):
-	data = json.dumps({"usr": email, "pwd": pwd}).encode()
-	return raw("/api/method/login", "tenant-a.localhost", {"Content-Type": "application/json"}, "POST", data)
-
-
-st_ok, _, hdrs = login(good)
-cookie = hdrs.get("Set-Cookie", "")
-sid_flags = {"HttpOnly": "httponly" in cookie.lower(), "Secure": "secure" in cookie.lower(), "SameSite": "samesite" in cookie.lower()}
-R.record("U5 Session cookie flags (HTTP POC)", "sid cookie HttpOnly + SameSite; Secure expected only behind HTTPS",
-	f"login HTTP {st_ok}; flags={sid_flags}", st_ok == 200 and sid_flags["HttpOnly"] and sid_flags["SameSite"])
-email2 = f"poc.lockout2.{RUN}@tenant-a.example.com"
-A.insert("User", {"email": email2, "first_name": "Lockout Bystander", "user_type": "System User", "send_welcome_email": 0, "roles": [{"role": "Stock User"}]})
+email2 = new_user("poc.bystander", "Stock User")
 good2 = "Syn-" + secrets.token_urlsafe(18)
 A.update("User", email2, {"new_password": good2})
-fails = [login("wrong-" + secrets.token_hex(3))[0] for _ in range(11)]
-st_after, body_after, _ = login(good)
-R.record("U6 Brute-force lockout", "After repeated failures, even the correct password is refused (default: 10 attempts, 60 s)",
-	f"failed attempts statuses={sorted(set(fails))}; correct password right after -> HTTP {st_after}", st_after != 200)
-log("U6", {"fails": fails, "after": st_after, "body": body_after[:200]})
-st_by, body_by, _ = raw("/api/method/login", "tenant-a.localhost", {"Content-Type": "application/json"}, "POST",
-	json.dumps({"usr": email2, "pwd": good2}).encode())
-log("U7", {"status": st_by, "body": body_by[:200]})
-R.record("U7 Lockout is also per IP address (other users from the same IP)",
-	"Observation: a different user with the correct password, from the same IP, during the lockout window",
-	f"HTTP {st_by}; {'locked' if 'locked' in body_by else 'not locked'} -> per-IP lockout {'CONFIRMED (one attacker behind a shared proxy IP can lock out everyone)' if st_by != 200 else 'not observed'}",
-	st_by == 200)
+
+
+def login(usr, pwd, src="127.0.0.1", extra=None):
+	return edge("/api/method/login", "tenant-a.localhost", {"Content-Type": "application/json", **(extra or {})}, "POST",
+		json.dumps({"usr": usr, "pwd": pwd}).encode(), src)
+
+
+st_ok, _, hdrs = login(email, good)
+sid = next((c for c in hdrs.get("set-cookie", "").split("\n") if c.lower().startswith("sid=")), "")
+flags = {f: f.lower() in sid.lower() for f in ("HttpOnly", "Secure", "SameSite")}
+m = re.search(r"Max-Age=(\d+)", sid)
+max_age = int(m.group(1)) if m else None
+R.record("U5 Session cookie over HTTPS", "sid cookie HttpOnly + Secure + SameSite; lifetime <= 12 h",
+	f"login HTTP {st_ok}; flags={flags}; Max-Age={max_age}", st_ok == 200 and all(flags.values()) and max_age is not None and max_age <= 43200 + 60)
+
+codes = [login(email, "wrong-" + secrets.token_hex(3), src="127.0.0.4")[0] for _ in range(12)]
+R.record("U6 Edge rate-limits login attempts per client", "12 rapid failed logins from one client -> HTTP 429 after the burst",
+	f"statuses in order: {codes}", 429 in codes)
+
+# Attacker 127.0.0.2: 11 failed logins that reach Frappe (waiting out the edge rate limit), then the correct password.
+statuses, reached, t0 = [], 0, time.time()
+while reached < 11 and time.time() - t0 < 180:
+	sc_ = login(email, "wrong-" + secrets.token_hex(3), src="127.0.0.2")[0]
+	statuses.append(sc_)
+	if sc_ == 429:
+		time.sleep(6.5)
+		continue
+	reached += 1
+time.sleep(7)
+st_lock, body_lock, _ = login(email, good, src="127.0.0.2")
+log("U6b", {"attacker_statuses": statuses, "after": st_lock, "body": body_lock[:160]})
+R.record("U6b Application lockout after repeated failures", "Correct password refused for the attacked account (10 attempts, 60 s)",
+	f"{reached} failures reached Frappe; correct password -> HTTP {st_lock}; locked message={'locked' in body_lock}", st_lock != 200 and "locked" in body_lock)
+st_by, body_by, _ = login(email2, good2, src="127.0.0.3")
+log("U7", {"status": st_by, "body": body_by[:160]})
+R.record("U7 Lockout does not spread to other clients (real client IP used)",
+	"Another user from a different client IP logs in during the attacker's lockout window",
+	f"bystander from 127.0.0.3 -> HTTP {st_by}", st_by == 200)
+
+st_sp, _, _ = login(email2, good2, src="127.0.0.5", extra={"X-Forwarded-For": "10.9.9.9", "X-Real-IP": "10.9.9.9"})
+time.sleep(2)
+al = A.get_list("Activity Log", filters={"user": email2, "operation": "Login", "status": "Success"}, fields=["ip_address", "creation"],
+	order_by="creation desc", limit=1)
+ip_seen = al[0]["ip_address"] if al else None
+R.record("U8 Client cannot spoof its IP address through the edge", "Login with forged X-Forwarded-For is recorded with the real client IP",
+	f"login HTTP {st_sp}; Activity Log ip_address={ip_seen} (forged 10.9.9.9, real 127.0.0.5)", st_sp == 200 and ip_seen == "127.0.0.5")
+
+email3 = new_user("poc.twofactor", "Accounts Manager")
+good3 = "Syn-" + secrets.token_urlsafe(18)
+A.update("User", email3, {"new_password": good3})
+st_2f, body_2f, h2f = login(email3, good3, src="127.0.0.6")
+try:
+	keys_2f = sorted(json.loads(body_2f).keys())
+except ValueError:
+	keys_2f = []
+logged_in = "system_user=yes" in h2f.get("set-cookie", "")
+tmp_id = json.loads(body_2f).get("tmp_id") if keys_2f else None
+st_otp, body_otp, h_otp = edge("/api/method/login", "tenant-a.localhost", {"Content-Type": "application/json"}, "POST",
+	json.dumps({"tmp_id": tmp_id, "otp": "000000"}).encode(), src="127.0.0.6")
+otp_logged_in = "system_user=yes" in h_otp.get("set-cookie", "")
+import mailbox
+mails = [m for m in mailbox.mbox("/var/log/mymark-poc/mailsink.mbox") if email3 in str(m.get("To", ""))] if Path("/var/log/mymark-poc/mailsink.mbox").exists() else []
+log("U9", {"status": st_2f, "keys": keys_2f, "wrong_otp_status": st_otp, "wrong_otp_body": body_otp[:120], "setup_emails_to_user": len(mails)})
+R.record("U9 Two-factor authentication required for privileged roles",
+	"Accounts Manager password login stops at a verification step (no session); a wrong code is refused; setup email sent",
+	f"HTTP {st_2f}; keys={keys_2f}; session={logged_in}; wrong OTP -> HTTP {st_otp}, session={otp_logged_in}; setup emails captured={len(mails)}",
+	"verification" in keys_2f and not logged_in and st_otp != 200 and not otp_logged_in and len(mails) >= 1)
+st_nf, _, h_nf = login(email2, good2, src="127.0.0.8")
+R.record("U10 Non-privileged users log in without 2FA", "Stock User password login creates a session (2FA limited to manager roles)",
+	f"HTTP {st_nf}; session={'sid=' in h_nf.get('set-cookie', '')}", st_nf == 200)
+
+# U11: Frappe also accepts a password login as a `cmd=login` field on ANY path (frappe/auth.py:135), including in a
+# form body that nginx cannot inspect, so the edge rate limit does not cover it. The app-level lockout must.
+email4 = new_user("poc.cmdlogin", "Stock User")
+good4 = "Syn-" + secrets.token_urlsafe(18)
+A.update("User", email4, {"new_password": good4})
+import urllib.parse
+
+
+def form_login(usr, pwd, src):
+	return edge("/", "tenant-a.localhost", {"Content-Type": "application/x-www-form-urlencoded"}, "POST",
+		urllib.parse.urlencode({"cmd": "login", "usr": usr, "pwd": pwd}).encode(), src)
+
+
+st_before = form_login(email4, good4, "127.0.0.11")[0]
+cmd_codes = [form_login(email4, "wrong-" + secrets.token_hex(3), "127.0.0.11")[0] for _ in range(11)]
+st_c, body_c, _ = form_login(email4, good4, "127.0.0.11")
+time.sleep(62)  # lock interval is 60 s
+st_later = form_login(email4, good4, "127.0.0.11")[0]
+log("U11", {"before": st_before, "codes": cmd_codes, "right_after": st_c, "after_62s": st_later})
+R.record("U11 App lockout also covers the cmd=login route (not rate-limited by nginx)",
+	"Correct password works; after 11 failed `POST / cmd=login` (no edge 429) it is refused; works again after the 60 s lock",
+	f"before={st_before}; failures={sorted(set(cmd_codes))} (no 429 = edge limit bypassed); right after={st_c} (generic error page); after 62 s={st_later}",
+	st_before == 200 and 429 not in cmd_codes and st_c != 200 and st_later == 200)
 
 # ============================================================ 3. API access control / sensitive data
 u = A.get_doc("User", "poc.accounts@tenant-a.example.com")
@@ -180,10 +288,11 @@ leak = {k: u.get(k) for k in ("api_secret", "password", "new_password") if u.get
 R.record("S1 API never returns password or API secret values", "api_secret/password absent or masked in User read",
 	f"fields with real-looking values: {list(leak)}; api_secret shown as {str(u.get('api_secret'))[:3]}...", not leak)
 
-st, body, _ = raw("/api/method/frappe.core.doctype.user.user.sign_up", "tenant-a.localhost", {"Content-Type": "application/json"}, "POST",
-	json.dumps({"email": f"guest.{RUN}@example.com", "full_name": "Guest Signup", "redirect_to": ""}).encode())
+st, body, _ = edge("/api/method/frappe.core.doctype.user.user.sign_up", "tenant-a.localhost", {"Content-Type": "application/json"}, "POST",
+	json.dumps({"email": f"guest.{RUN}@example.com", "full_name": "Guest Signup", "redirect_to": ""}).encode(), src="127.0.0.7")
 created = A.exists("User", f"guest.{RUN}@example.com")
-R.record("S2 Anonymous self sign-up disabled", "Guest sign_up does not create a user", f"HTTP {st}; user created={created}; body={body[:120]}", not created)
+R.record("S2 Anonymous self sign-up disabled, no traceback to anonymous caller", "Guest sign_up does not create a user; response has no stack trace",
+	f"HTTP {st}; user created={created}; traceback in body={'Traceback' in body}; body={body[:120]}", not created and "Traceback" not in body)
 
 guest_methods = subprocess.run(["grep", "-rhoE", r"@frappe\.whitelist\([^)]*allow_guest\s*=\s*True",
 	"--include=*.py", str(BENCH / "apps/frappe/frappe"), str(BENCH / "apps/erpnext/erpnext"), str(BENCH / "apps/hrms/hrms")],
@@ -204,21 +313,55 @@ except ERPError as e:
 		f"HTTP {e.status}; traceback with file paths in response={has_tb}", not has_tb)
 
 # ============================================================ 4. Configuration
-sc = {p.parent.name: oct(p.stat().st_mode & 0o777) for p in BENCH.glob("sites/*/site_config.json")}
-home_mode = oct(Path("/home/frappe").stat().st_mode & 0o777)
-R.record("C1 site_config.json (DB password, encryption key) not world-readable", "mode 600/640",
-	f"{sc}; parent /home/frappe mode {home_mode}", all(m in ("0o600", "0o640") for m in sc.values()))
+secret_files = [BENCH / "sites/common_site_config.json", *BENCH.glob("sites/*/site_config.json"), *BENCH.glob("config/redis_*.acl"),
+	*BENCH.glob("sites/*/private/backups/*")]
+loose = {str(p.relative_to(BENCH)): oct(p.stat().st_mode & 0o777) for p in secret_files if p.is_file() and p.stat().st_mode & 0o007}
+R.record("C1 Config files and backups not readable by other users", "No world permission bits on site configs, common config, Redis ACLs, backups",
+	f"{len(secret_files)} files checked; with world bits: {loose or 'none'}", not loose)
 common = json.loads((BENCH / "sites/common_site_config.json").read_text())
 R.record("C2 Developer mode off", "developer_mode absent or 0", f"developer_mode={common.get('developer_mode', 'absent')}",
 	not common.get("developer_mode"))
-R.record("C3 Redis authentication enabled", "use_redis_auth true", f"use_redis_auth={common.get('use_redis_auth')}", bool(common.get("use_redis_auth")))
+noauth = {port: subprocess.run(["redis-cli", "-p", port, "ping"], capture_output=True, text=True).stdout.strip() for port in ("11000", "13000")}
+R.record("C3 Redis requires authentication", "Unauthenticated PING refused on queue (11000) and cache (13000)",
+	f"{noauth}", all("NOAUTH" in v for v in noauth.values()))
 ss = A.get_doc("System Settings", "System Settings")
-R.record("C4 Two-factor authentication enabled", "enable_two_factor_auth = 1", f"enable_two_factor_auth={ss.get('enable_two_factor_auth')}",
-	bool(ss.get("enable_two_factor_auth")))
-R.record("C5 Backup encryption enabled", "encrypt_backup = 1", f"encrypt_backup={ss.get('encrypt_backup')}", bool(ss.get("encrypt_backup")))
+roles2fa = {r: A.get_doc("Role", r).get("two_factor_auth") for r in ("System Manager", "Accounts Manager", "HR Manager")}
+R.record("C4 Two-factor authentication enabled for privileged roles", "enable_two_factor_auth = 1 and set on System/Accounts/HR Manager (behaviour: U9)",
+	f"enable_two_factor_auth={ss.get('enable_two_factor_auth')}; roles={roles2fa}", bool(ss.get("enable_two_factor_auth")) and all(roles2fa.values()))
+dbs = sorted(BENCH.glob("sites/tenant-a.localhost/private/backups/*database*"), key=lambda p: p.stat().st_mtime)
+newest = dbs[-1] if dbs else None
+ftype = subprocess.run(["file", "-b", str(newest)], capture_output=True, text=True).stdout.strip() if newest else "no backup"
+R.record("C5 Backups encrypted", "encrypt_backup = 1 and the newest tenant-a database backup is encrypted",
+	f"encrypt_backup={ss.get('encrypt_backup')}; {newest.name if newest else None}: {ftype[:50]}", bool(ss.get("encrypt_backup")) and "encrypted" in ftype)
 listen = subprocess.run(["ss", "-ltnH"], capture_output=True, text=True).stdout.split("\n")
 # port 2024 = the cloud sandbox's own control process (PID 1 /process_api), not part of the ERP stack
 public = sorted({l.split()[3] for l in listen if l.strip() and l.split()[3].startswith(("0.0.0.0", "*", "[::]"))} - {"0.0.0.0:2024"})
-R.record("C6 No service listens on all interfaces", "All ERP services bound to 127.0.0.1", f"listening on all interfaces: {public}", not public)
+R.record("C6 No service listens on all interfaces", "All ERP services bound to 127.0.0.1 or a Unix socket", f"listening on all interfaces: {public}", not public)
+R.record("C7 Error tracebacks disabled for system users", "System Settings allow_error_traceback = 0", f"allow_error_traceback={ss.get('allow_error_traceback')}",
+	not ss.get("allow_error_traceback"))
+hr = A.get_doc("HR Settings", "HR Settings")
+R.record("C8 Self leave approval prevented", "HR Settings prevent_self_leave_approval = 1", f"prevent_self_leave_approval={hr.get('prevent_self_leave_approval')}",
+	bool(hr.get("prevent_self_leave_approval")))
+
+# ============================================================ 5. Edge (nginx / HTTPS)
+st, _, h = edge("/login", "tenant-a.localhost")
+want = ("x-frame-options", "strict-transport-security", "x-content-type-options", "referrer-policy", "content-security-policy")
+missing = [k for k in want if k not in h]
+R.record("H1 Security headers on HTTPS responses", "X-Frame-Options, HSTS, X-Content-Type-Options, Referrer-Policy, CSP (frame-ancestors)",
+	f"HTTP {st}; missing={missing or 'none'}; server={h.get('server')}", st == 200 and not missing)
+st, body, _ = edge("/api/resource/Company", "tenant-c.localhost", tokA(), ctx=NOVERIFY)
+R.record("H2 Unknown host name refused at the edge", "nginx closes the connection without an HTTP response (444), even with certificate checks off",
+	f"status={st}; {body[:40]}", st is None and "SSL" not in body)
+p = subprocess.run(["curl", "-s", "-o", "/dev/null", "-w", "%{http_code} %{redirect_url}", "-H", "Host: tenant-a.localhost", "http://127.0.0.1/login"],
+	capture_output=True, text=True).stdout
+R.record("H3 Plain HTTP redirected to HTTPS", "301 to https://", p, p.startswith("301 https://"))
+tls = {}
+for v in ("-tls1_1", "-tls1_2"):
+	q = subprocess.run(["openssl", "s_client", v, "-connect", "127.0.0.1:443", "-servername", "tenant-a.localhost"], input="", capture_output=True, text=True, timeout=30)
+	tls[v] = "handshake ok" if "BEGIN CERTIFICATE" in q.stdout or "Cipher is" in q.stdout and "(NONE)" not in q.stdout else "refused"
+R.record("H4 Old TLS versions refused", "TLS 1.1 refused, TLS 1.2 accepted", f"{tls}", tls["-tls1_1"] == "refused" and tls["-tls1_2"] == "handshake ok")
+st, body, _ = edge("/api/resource/Company", "tenant-a.localhost", {**tokA(), "X-Frappe-Site-Name": "tenant-b.localhost"})
+R.record("T8 Client-supplied site header overwritten at the edge", "Request to tenant-a host with header naming tenant-b is served as tenant-a",
+	f"HTTP {st}; body={body[:80]}", st == 200 and "Tenant A" in body)
 
 R.save()

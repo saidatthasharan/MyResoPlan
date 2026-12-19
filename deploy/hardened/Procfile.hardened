@@ -1,0 +1,12 @@
+# MyResoPlan POC: hardened process list (Phase 5 follow-up). Started with honcho directly, NOT `bench start`,
+# because `bench start` sets DEV_SERVER=true for every process (tracebacks to all callers, client IP taken
+# from the TCP connection instead of X-Forwarded-For). Production should use supervisor/systemd the same way.
+# umask 027: files created by these processes (logs, backups) are not world-readable (SEC-05).
+redis_cache: redis-server config/redis_cache.conf
+redis_queue: redis-server config/redis_queue.conf
+# USE_PROXY=1: trust X-Forwarded-For/-Proto from nginx (secure cookies over HTTPS). gunicorn stays on 127.0.0.1.
+web: sh -c 'umask 027; cd sites && USE_PROXY=1 exec ../env/bin/gunicorn -b 127.0.0.1:8000 -w 2 --timeout 120 frappe.app:application'
+# socket.io on a Unix socket instead of 0.0.0.0:9000 (SEC-03); nginx (group www-data) proxies /socket.io to it.
+socketio: sh -c 'umask 0007; rm -f /run/frappe/socketio.sock; FRAPPE_SOCKETIO_UDS=/run/frappe/socketio.sock exec /opt/node24/bin/node apps/frappe/socketio.js'
+schedule: sh -c 'umask 027; exec bench schedule'
+worker: sh -c 'umask 027; exec bench worker 1>> logs/worker.log 2>> logs/worker.error.log'

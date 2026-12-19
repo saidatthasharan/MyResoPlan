@@ -1,0 +1,170 @@
+[
+  {
+    "scenario": "T1 Tenant A API key rejected on tenant B host",
+    "expected": "401/403, no tenant B data",
+    "actual": "HTTP 401; tenant B company in body=False",
+    "status": "PASS",
+    "evidence": ""
+  },
+  {
+    "scenario": "T2 Site-name header cannot carry A's key into B",
+    "expected": "401/403, no tenant B data",
+    "actual": "HTTP 401; tenant B company in body=False",
+    "status": "PASS",
+    "evidence": ""
+  },
+  {
+    "scenario": "T3 Each tenant sees only its own data",
+    "expected": "A sees only Tenant A company; B only Tenant B",
+    "actual": "A sees ['Tenant A Manufacturing Ltd']; B sees ['Tenant B Retail Ltd']",
+    "status": "PASS",
+    "evidence": ""
+  },
+  {
+    "scenario": "T4 Unknown / traversal site names do not reach a tenant",
+    "expected": "Non-2xx and no company data for every variant",
+    "actual": "{'unknown host': (404, False), 'traversal header': (500, False), 'traversal header 2': (500, False)}",
+    "status": "PASS",
+    "evidence": ""
+  },
+  {
+    "scenario": "T5 Tenant A DB user cannot read tenant B database",
+    "expected": "Access denied on B; own DB readable",
+    "actual": "cross-DB rc=1 denied=True; own DB returns 'Tenant A Manufacturing Ltd'",
+    "status": "PASS",
+    "evidence": ""
+  },
+  {
+    "scenario": "T6 Private files isolated per tenant",
+    "expected": "Only B's key on B's host gets 200; all others non-200",
+    "actual": "/private/files/poc-secret-084824.txt: {'B key on B': 200, 'A key on A host': 403, 'A key on B host': 401, 'no auth on B host': 403}",
+    "status": "PASS",
+    "evidence": ""
+  },
+  {
+    "scenario": "T7 Shared Redis cache namespaced per site",
+    "expected": "Keys prefixed with each site's DB name",
+    "actual": "1139 keys; A namespace present=True; B namespace present=True; unprefixed keys=1 ['assets_json']",
+    "status": "PASS",
+    "evidence": ""
+  },
+  {
+    "scenario": "U1 No credentials -> protected data refused",
+    "expected": "403",
+    "actual": "HTTP 403",
+    "status": "PASS",
+    "evidence": ""
+  },
+  {
+    "scenario": "U2 Wrong API secret refused",
+    "expected": "401",
+    "actual": "HTTP 401",
+    "status": "PASS",
+    "evidence": ""
+  },
+  {
+    "scenario": "U3 Disabled user's API key refused",
+    "expected": "401/403",
+    "actual": "HTTP 401",
+    "status": "PASS",
+    "evidence": ""
+  },
+  {
+    "scenario": "U4 Password policy rejects weak password",
+    "expected": "'12345' refused",
+    "actual": "ValidationError",
+    "status": "PASS",
+    "evidence": ""
+  },
+  {
+    "scenario": "U5 Session cookie flags (HTTP POC)",
+    "expected": "sid cookie HttpOnly + SameSite; Secure expected only behind HTTPS",
+    "actual": "login HTTP 200; flags={'HttpOnly': True, 'Secure': False, 'SameSite': True}",
+    "status": "PASS",
+    "evidence": ""
+  },
+  {
+    "scenario": "U6 Brute-force lockout",
+    "expected": "After repeated failures, even the correct password is refused (default: 10 attempts, 60 s)",
+    "actual": "failed attempts statuses=[401]; correct password right after -> HTTP 500",
+    "status": "PASS",
+    "evidence": ""
+  },
+  {
+    "scenario": "U7 Lockout is also per IP address (other users from the same IP)",
+    "expected": "Observation: a different user with the correct password, from the same IP, during the lockout window",
+    "actual": "HTTP 500; locked -> per-IP lockout CONFIRMED (one attacker behind a shared proxy IP can lock out everyone)",
+    "status": "FAIL",
+    "evidence": ""
+  },
+  {
+    "scenario": "S1 API never returns password or API secret values",
+    "expected": "api_secret/password absent or masked in User read",
+    "actual": "fields with real-looking values: []; api_secret shown as ***...",
+    "status": "PASS",
+    "evidence": ""
+  },
+  {
+    "scenario": "S2 Anonymous self sign-up disabled",
+    "expected": "Guest sign_up does not create a user",
+    "actual": "HTTP 417; user created=False; body={\"exception\":\"frappe.exceptions.ValidationError: Sign Up is disabled\",\"exc_type\":\"ValidationError\",\"exc\":\"[\\\"Traceback (",
+    "status": "PASS",
+    "evidence": ""
+  },
+  {
+    "scenario": "S3 Guest-callable API surface inventoried",
+    "expected": "Count of allow_guest=True endpoints in frappe/erpnext/hrms source (for review)",
+    "actual": "76 decorators with allow_guest=True",
+    "status": "PASS",
+    "evidence": ""
+  },
+  {
+    "scenario": "S4 Server errors do not expose tracebacks",
+    "expected": "500 body without stack trace / file paths",
+    "actual": "HTTP 500; traceback with file paths in response=True",
+    "status": "FAIL",
+    "evidence": ""
+  },
+  {
+    "scenario": "C1 site_config.json (DB password, encryption key) not world-readable",
+    "expected": "mode 600/640",
+    "actual": "{'tenant-b.localhost': '0o664', 'ext-test.localhost': '0o664', 'tenant-a.localhost': '0o664'}; parent /home/frappe mode 0o750",
+    "status": "FAIL",
+    "evidence": ""
+  },
+  {
+    "scenario": "C2 Developer mode off",
+    "expected": "developer_mode absent or 0",
+    "actual": "developer_mode=absent",
+    "status": "PASS",
+    "evidence": ""
+  },
+  {
+    "scenario": "C3 Redis authentication enabled",
+    "expected": "use_redis_auth true",
+    "actual": "use_redis_auth=False",
+    "status": "FAIL",
+    "evidence": ""
+  },
+  {
+    "scenario": "C4 Two-factor authentication enabled",
+    "expected": "enable_two_factor_auth = 1",
+    "actual": "enable_two_factor_auth=0",
+    "status": "FAIL",
+    "evidence": ""
+  },
+  {
+    "scenario": "C5 Backup encryption enabled",
+    "expected": "encrypt_backup = 1",
+    "actual": "encrypt_backup=0",
+    "status": "FAIL",
+    "evidence": ""
+  },
+  {
+    "scenario": "C6 No service listens on all interfaces",
+    "expected": "All ERP services bound to 127.0.0.1",
+    "actual": "listening on all interfaces: ['0.0.0.0:9000']",
+    "status": "FAIL",
+    "evidence": ""
+  }
+]

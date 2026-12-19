@@ -30,10 +30,11 @@ started and waits for explicit authorization.
   **No overall coverage percentage is claimed.**
 - Strong fit: manufacturing, supermarkets, people management. Partial fit: garages. Weak fit: schools and
   hotels/restaurants (the extensions are broken or unmaintained).
-- **Security**: 17 of 24 Phase 5 checks passed. The 7 failures are default or POC configuration weaknesses.
-  Full register SEC-01..SEC-14; 2 mitigated, the rest open.
-  - None of the failures breaks tenant isolation.
-  - All must be fixed before any shared or customer-facing environment.
+- **Security**: 17 of 24 Phase 5 checks passed before hardening. **After the authorized hardening
+  (`docs/phase-5/hardening.md`): 36 of 36 pass.** The five-domain regression still passes 60/60.
+  - Register SEC-01..SEC-15: 10 mitigated or fixed, 2 partly fixed, 3 open.
+  - The 3 open items are dependency advisories, the guest-endpoint review and SEC-15 (plain-text config backup).
+  - None of the findings broke tenant isolation.
 - **Licensing**: ERPNext, HRMS and both extensions are GPL-3.0; Frappe is MIT. Boundaries and 10 questions for
   counsel are documented. **No legal guarantee is given. Counsel review is required before commercial use.**
 - Nothing was distributed. MyMark CRM and other MyMark repositories were not modified.
@@ -183,24 +184,26 @@ Full analysis with test IDs: `docs/phase-4/fit-gap.md`.
 
 ## 8. Security findings
 
-Full report: `docs/phase-5/security-report.md`.
+Full report: `docs/phase-5/security-report.md` (state before hardening).
+Status after hardening: `docs/phase-5/hardening.md` §4. The "Status" column below shows the status after hardening.
 
 | ID | Severity (POC judgement) | Finding | Status |
 |---|---|---|---|
 | SEC-01 | High | Default Submit right on PO bypasses the approval workflow | Mitigated (permission removed; provisioning rule) |
 | SEC-02 | High | `bench serve` on 0.0.0.0 with debugger | Mitigated (gunicorn on 127.0.0.1) |
-| SEC-03 | High if exposed | socket.io on 0.0.0.0:9000 (with `ws` DoS advisories); Redis without password | Open |
-| SEC-04 | Medium | Self leave approval allowed by default | Open |
-| SEC-05 | High on shared host | `site_config.json` (DB password, encryption key) and backups readable by all local users | Open |
-| SEC-06 | Medium | Full tracebacks in API errors, including to anonymous callers | Open (upstream behaviour) |
-| SEC-07 | Medium | Login lockout per IP: one attacker can lock out everyone behind a shared IP; returns HTTP 500 | Open |
-| SEC-08 | Medium | Two-factor authentication off | Open |
-| SEC-09 | Medium | Backups unencrypted by default; key on same host when enabled | Open |
-| SEC-10 | Low | Restore to a new site loses the encryption key; API keys stop working | Open (runbook step) |
+| SEC-03 | High if exposed | socket.io on 0.0.0.0:9000 (with `ws` DoS advisories); Redis without password | **Fixed** (Unix socket; Redis password) |
+| SEC-04 | Medium | Self leave approval allowed by default | **Fixed** |
+| SEC-05 | High on shared host | `site_config.json` (DB password, encryption key) and backups readable by all local users | **Fixed** (files 600/640); shared `frappe` user remains |
+| SEC-06 | Medium | Full tracebacks in API errors, including to anonymous callers | **Fixed** (no `DEV_SERVER`; `allow_error_traceback=0`) |
+| SEC-07 | Medium | Login lockout per IP: one attacker can lock out everyone behind a shared IP; returns HTTP 500 | **Fixed** (real client IP, nginx rate limit); `cmd=login` route only covered by app lockout |
+| SEC-08 | Medium | Two-factor authentication off | **Fixed** for manager roles (needs outgoing email) |
+| SEC-09 | Medium | Backups unencrypted by default; key on same host when enabled | **Partly fixed** (encrypted; key copy in separate store; no off-host copy) |
+| SEC-10 | Low | Restore to a new site loses the encryption key; API keys stop working | **Fixed** (runbook step tested) |
 | SEC-11 | Medium | Known advisories: orjson ×3, pdfkit ×1 (no fix yet); frappe JS 66 unique (2 critical, 34 high), mostly build-time | Open |
-| SEC-12 | Low | No security headers without nginx; nginx template has no CSP | Open |
-| SEC-13 | Low | Session lifetime 170 h; Secure cookie only with HTTPS | Open |
+| SEC-12 | Low | No security headers without nginx; nginx template has no CSP | **Partly fixed** (headers via nginx; full CSP not designed) |
+| SEC-13 | Low | Session lifetime 170 h; Secure cookie only with HTTPS | **Fixed** (HTTPS, Secure, 12 h) |
 | SEC-14 | Info | 76 guest-callable endpoints not reviewed | Open |
+| SEC-15 | Medium | With backup encryption on, the config backup (DB password, encryption key) is still plain JSON despite its `-enc` name | Open (found during hardening) |
 
 Passed security areas:
 - Tenant isolation 7/7.
@@ -231,7 +234,7 @@ Full document: `docs/phase-5/licensing.md`.
 
 | ID | Type | Description | Status |
 |---|---|---|---|
-| SEC-01..14 | Security | See §8 | 2 mitigated, 12 open |
+| SEC-01..15 | Security | See §8 | After hardening: 10 mitigated/fixed, 2 partly fixed, 3 open |
 | D-02 | Design input | Stock Balance is an async (prepared) report | Adapter must support async reports |
 | D-03 | API robustness | Wrong filter type returns HTTP 500 | Adapter must validate inputs; upstream candidate |
 | D-04, D-05, D-06 | HR config gaps | Holiday List Assignment needed; Payroll Payable account type; group account accepted until posting | Added to provisioning rules |
@@ -406,7 +409,9 @@ python3 scripts/count-fitgap.py
   - Identity mapping to MyMark/Firebase users.
   - nginx/HTTPS.
   - Patch-bearing upgrades and performance.
-- Open security items SEC-03, SEC-05..SEC-09 must be fixed in any shared environment.
+- Security hardening was applied and re-tested afterwards (36/36). Remaining open: SEC-11, SEC-14, SEC-15.
+  Partly fixed: SEC-09 (no off-host backups), SEC-12 (no full CSP). This does not change the checkpoint
+  status: the adapter, identity mapping and upgrades are still not validated.
 
 ## 16. Recommended next action
 
@@ -416,15 +421,13 @@ These are decisions for you; none has been started:
 
 1. **Legal:** send `docs/phase-5/licensing.md` §7 to counsel. This is needed before any customer pilot or
    commercial launch.
-2. **Security hardening** (recommended before any shared environment). Build a hardened, production-like
-   setup and re-run `test_security.py`:
-   - nginx + HTTPS.
-   - Redis authentication.
-   - socket.io on localhost.
-   - `chmod 600` on configs and backups.
-   - 2FA for admin, accounts and HR.
-   - Encrypted, off-host backups.
-   - Real-client-IP handling.
+2. **Security hardening: done** (authorized after this report; see `docs/phase-5/hardening.md`).
+   Re-test 36/36; regression 60/60. Still open before any customer environment:
+   - real certificate and mail service;
+   - off-host backups (and SEC-15);
+   - full CSP;
+   - guest-endpoint review;
+   - dependency updates.
 3. **Coverage:** test the "not validated" features for the verticals MyMark will launch first. This closes
    the main gap in Checkpoint 1.
 4. **Phase 7:** start only on your instruction. If authorized, the first step would be the adapter design

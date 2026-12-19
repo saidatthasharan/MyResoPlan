@@ -1,0 +1,60 @@
+{
+ "tenant-a": {
+  "system_settings_before": {
+   "allow_error_traceback": 1,
+   "enable_two_factor_auth": 0,
+   "two_factor_method": "OTP App",
+   "encrypt_backup": 0,
+   "session_expiry": "170:00"
+  },
+  "system_settings_after": {
+   "allow_error_traceback": 0,
+   "enable_two_factor_auth": 1,
+   "two_factor_method": "OTP App",
+   "encrypt_backup": 1,
+   "session_expiry": "12:00"
+  },
+  "roles_two_factor_auth": {
+   "System Manager": 1,
+   "Accounts Manager": 1,
+   "HR Manager": 1
+  },
+  "hr_prevent_self_leave_approval": {
+   "before": 0,
+   "after": 1
+  },
+  "role_All_two_factor_auth": {
+   "after_enabling_2fa (auto-set by Frappe, system_settings.py:154)": 1,
+   "after_fix": 0
+  }
+ },
+ "tenant-b": {
+  "system_settings_before": {
+   "allow_error_traceback": 1,
+   "enable_two_factor_auth": 0,
+   "two_factor_method": "OTP App",
+   "encrypt_backup": 0,
+   "session_expiry": "170:00"
+  },
+  "system_settings_after": {
+   "allow_error_traceback": 0,
+   "enable_two_factor_auth": 1,
+   "two_factor_method": "OTP App",
+   "encrypt_backup": 1,
+   "session_expiry": "12:00"
+  },
+  "roles_two_factor_auth": {
+   "System Manager": 1,
+   "Accounts Manager": 1,
+   "HR Manager": 1
+  },
+  "hr_prevent_self_leave_approval": {
+   "before": 0,
+   "after": 1
+  },
+  "role_All_two_factor_auth": {
+   "after_enabling_2fa (auto-set by Frappe, system_settings.py:154)": 1,
+   "after_fix": 0
+  }
+ }
+}

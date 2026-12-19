@@ -103,3 +103,9 @@ bench --site tenant-a.localhost execute frappe.core.doctype.user.user.generate_k
 ```bash
 cd MyResoPlan/poc/tests && ./run_all.sh && python3 test_webhook.py
 ```
+
+## Hardened mode (Phase 5 follow-up)
+
+After hardening, the stack is no longer started with `bench start`. It runs with honcho and
+`deploy/hardened/Procfile.hardened`, behind nginx/HTTPS. Commands, changes and rollback are in
+[`docs/phase-5/hardening.md`](../docs/phase-5/hardening.md) §3 and §6.

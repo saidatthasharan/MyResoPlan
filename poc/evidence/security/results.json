@@ -44,7 +44,7 @@
   {
     "scenario": "T7 Shared Redis cache namespaced per site",
     "expected": "Keys prefixed with each site's DB name",
-    "actual": "1139 keys; A namespace present=True; B namespace present=True; unprefixed keys=1 ['assets_json']",
+    "actual": "1375 keys; A namespace present=True; B namespace present=True; unprefixed keys=1 ['assets_json']",
     "status": "PASS",
     "evidence": ""
   },
@@ -77,24 +77,59 @@
     "evidence": ""
   },
   {
-    "scenario": "U5 Session cookie flags (HTTP POC)",
-    "expected": "sid cookie HttpOnly + SameSite; Secure expected only behind HTTPS",
-    "actual": "login HTTP 200; flags={'HttpOnly': True, 'Secure': False, 'SameSite': True}",
+    "scenario": "U5 Session cookie over HTTPS",
+    "expected": "sid cookie HttpOnly + Secure + SameSite; lifetime <= 12 h",
+    "actual": "login HTTP 200; flags={'HttpOnly': True, 'Secure': True, 'SameSite': True}; Max-Age=43200",
     "status": "PASS",
     "evidence": ""
   },
   {
-    "scenario": "U6 Brute-force lockout",
-    "expected": "After repeated failures, even the correct password is refused (default: 10 attempts, 60 s)",
-    "actual": "failed attempts statuses=[401]; correct password right after -> HTTP 500",
+    "scenario": "U6 Edge rate-limits login attempts per client",
+    "expected": "12 rapid failed logins from one client -> HTTP 429 after the burst",
+    "actual": "statuses in order: [401, 401, 401, 401, 401, 401, 429, 429, 429, 429, 429, 429]",
     "status": "PASS",
     "evidence": ""
   },
   {
-    "scenario": "U7 Lockout is also per IP address (other users from the same IP)",
-    "expected": "Observation: a different user with the correct password, from the same IP, during the lockout window",
-    "actual": "HTTP 500; locked -> per-IP lockout CONFIRMED (one attacker behind a shared proxy IP can lock out everyone)",
-    "status": "FAIL",
+    "scenario": "U6b Application lockout after repeated failures",
+    "expected": "Correct password refused for the attacked account (10 attempts, 60 s)",
+    "actual": "11 failures reached Frappe; correct password -> HTTP 500; locked message=True",
+    "status": "PASS",
+    "evidence": ""
+  },
+  {
+    "scenario": "U7 Lockout does not spread to other clients (real client IP used)",
+    "expected": "Another user from a different client IP logs in during the attacker's lockout window",
+    "actual": "bystander from 127.0.0.3 -> HTTP 200",
+    "status": "PASS",
+    "evidence": ""
+  },
+  {
+    "scenario": "U8 Client cannot spoof its IP address through the edge",
+    "expected": "Login with forged X-Forwarded-For is recorded with the real client IP",
+    "actual": "login HTTP 200; Activity Log ip_address=127.0.0.5 (forged 10.9.9.9, real 127.0.0.5)",
+    "status": "PASS",
+    "evidence": ""
+  },
+  {
+    "scenario": "U9 Two-factor authentication required for privileged roles",
+    "expected": "Accounts Manager password login stops at a verification step (no session); a wrong code is refused; setup email sent",
+    "actual": "HTTP 200; keys=['tmp_id', 'verification']; session=False; wrong OTP -> HTTP 401, session=False; setup emails captured=1",
+    "status": "PASS",
+    "evidence": ""
+  },
+  {
+    "scenario": "U10 Non-privileged users log in without 2FA",
+    "expected": "Stock User password login creates a session (2FA limited to manager roles)",
+    "actual": "HTTP 200; session=True",
+    "status": "PASS",
+    "evidence": ""
+  },
+  {
+    "scenario": "U11 App lockout also covers the cmd=login route (not rate-limited by nginx)",
+    "expected": "Correct password works; after 11 failed `POST / cmd=login` (no edge 429) it is refused; works again after the 60 s lock",
+    "actual": "before=200; failures=[401] (no 429 = edge limit bypassed); right after=500 (generic error page); after 62 s=200",
+    "status": "PASS",
     "evidence": ""
   },
   {
@@ -105,9 +140,9 @@
     "evidence": ""
   },
   {
-    "scenario": "S2 Anonymous self sign-up disabled",
-    "expected": "Guest sign_up does not create a user",
-    "actual": "HTTP 417; user created=False; body={\"exception\":\"frappe.exceptions.ValidationError: Sign Up is disabled\",\"exc_type\":\"ValidationError\",\"exc\":\"[\\\"Traceback (",
+    "scenario": "S2 Anonymous self sign-up disabled, no traceback to anonymous caller",
+    "expected": "Guest sign_up does not create a user; response has no stack trace",
+    "actual": "HTTP 417; user created=False; traceback in body=False; body={\"exc_type\":\"ValidationError\",\"_server_messages\":\"[\\\"{\\\\\\\"message\\\\\\\":\\\\\\\"Sign Up is disabled\\\\\\\",\\\\\\\"as_table\\\\\\\":false",
     "status": "PASS",
     "evidence": ""
   },
@@ -121,15 +156,15 @@
   {
     "scenario": "S4 Server errors do not expose tracebacks",
     "expected": "500 body without stack trace / file paths",
-    "actual": "HTTP 500; traceback with file paths in response=True",
-    "status": "FAIL",
+    "actual": "HTTP 500; traceback with file paths in response=False",
+    "status": "PASS",
     "evidence": ""
   },
   {
-    "scenario": "C1 site_config.json (DB password, encryption key) not world-readable",
-    "expected": "mode 600/640",
-    "actual": "{'tenant-b.localhost': '0o664', 'ext-test.localhost': '0o664', 'tenant-a.localhost': '0o664'}; parent /home/frappe mode 0o750",
-    "status": "FAIL",
+    "scenario": "C1 Config files and backups not readable by other users",
+    "expected": "No world permission bits on site configs, common config, Redis ACLs, backups",
+    "actual": "21 files checked; with world bits: none",
+    "status": "PASS",
     "evidence": ""
   },
   {
@@ -140,31 +175,80 @@
     "evidence": ""
   },
   {
-    "scenario": "C3 Redis authentication enabled",
-    "expected": "use_redis_auth true",
-    "actual": "use_redis_auth=False",
-    "status": "FAIL",
+    "scenario": "C3 Redis requires authentication",
+    "expected": "Unauthenticated PING refused on queue (11000) and cache (13000)",
+    "actual": "{'11000': 'NOAUTH Authentication required.', '13000': 'NOAUTH Authentication required.'}",
+    "status": "PASS",
     "evidence": ""
   },
   {
-    "scenario": "C4 Two-factor authentication enabled",
-    "expected": "enable_two_factor_auth = 1",
-    "actual": "enable_two_factor_auth=0",
-    "status": "FAIL",
+    "scenario": "C4 Two-factor authentication enabled for privileged roles",
+    "expected": "enable_two_factor_auth = 1 and set on System/Accounts/HR Manager (behaviour: U9)",
+    "actual": "enable_two_factor_auth=1; roles={'System Manager': 1, 'Accounts Manager': 1, 'HR Manager': 1}",
+    "status": "PASS",
     "evidence": ""
   },
   {
-    "scenario": "C5 Backup encryption enabled",
-    "expected": "encrypt_backup = 1",
-    "actual": "encrypt_backup=0",
-    "status": "FAIL",
+    "scenario": "C5 Backups encrypted",
+    "expected": "encrypt_backup = 1 and the newest tenant-a database backup is encrypted",
+    "actual": "encrypt_backup=1; 20261219_040955-tenant-a_localhost-database-enc.sql.gz: PGP symmetric key encrypted data - AES with 256-bi",
+    "status": "PASS",
     "evidence": ""
   },
   {
     "scenario": "C6 No service listens on all interfaces",
-    "expected": "All ERP services bound to 127.0.0.1",
-    "actual": "listening on all interfaces: ['0.0.0.0:9000']",
-    "status": "FAIL",
+    "expected": "All ERP services bound to 127.0.0.1 or a Unix socket",
+    "actual": "listening on all interfaces: []",
+    "status": "PASS",
+    "evidence": ""
+  },
+  {
+    "scenario": "C7 Error tracebacks disabled for system users",
+    "expected": "System Settings allow_error_traceback = 0",
+    "actual": "allow_error_traceback=0",
+    "status": "PASS",
+    "evidence": ""
+  },
+  {
+    "scenario": "C8 Self leave approval prevented",
+    "expected": "HR Settings prevent_self_leave_approval = 1",
+    "actual": "prevent_self_leave_approval=1",
+    "status": "PASS",
+    "evidence": ""
+  },
+  {
+    "scenario": "H1 Security headers on HTTPS responses",
+    "expected": "X-Frame-Options, HSTS, X-Content-Type-Options, Referrer-Policy, CSP (frame-ancestors)",
+    "actual": "HTTP 200; missing=none; server=nginx",
+    "status": "PASS",
+    "evidence": ""
+  },
+  {
+    "scenario": "H2 Unknown host name refused at the edge",
+    "expected": "nginx closes the connection without an HTTP response (444), even with certificate checks off",
+    "actual": "status=None; RemoteDisconnected",
+    "status": "PASS",
+    "evidence": ""
+  },
+  {
+    "scenario": "H3 Plain HTTP redirected to HTTPS",
+    "expected": "301 to https://",
+    "actual": "301 https://tenant-a.localhost/login",
+    "status": "PASS",
+    "evidence": ""
+  },
+  {
+    "scenario": "H4 Old TLS versions refused",
+    "expected": "TLS 1.1 refused, TLS 1.2 accepted",
+    "actual": "{'-tls1_1': 'refused', '-tls1_2': 'handshake ok'}",
+    "status": "PASS",
+    "evidence": ""
+  },
+  {
+    "scenario": "T8 Client-supplied site header overwritten at the edge",
+    "expected": "Request to tenant-a host with header naming tenant-b is served as tenant-a",
+    "actual": "HTTP 200; body={\"data\":[{\"name\":\"Tenant A Manufacturing Ltd\"}]}",
+    "status": "PASS",
     "evidence": ""
   }
 ]

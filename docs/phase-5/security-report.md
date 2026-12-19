@@ -4,6 +4,10 @@ Date: 2026-12-19
 Scope: the local POC bench (Frappe v16.67.1, ERPNext v16.64.0, Frappe HR v16.61.0). It runs in one sandbox
 container. It is reachable only from inside the container and uses synthetic data only.
 
+> **Update (same day): hardening applied and re-tested: 36/36 PASS.** This report describes the state
+> **before** hardening (17/24). For the changes, the updated findings register (SEC-01..SEC-15) and the runbook,
+> see [`hardening.md`](hardening.md).
+
 **Not a penetration test.** These are targeted checks of the controls the POC depends on. They give no
 assurance that the system is free of vulnerabilities.
 

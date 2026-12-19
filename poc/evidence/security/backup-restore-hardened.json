@@ -1,0 +1,51 @@
+{
+ "date": "2026-12-19",
+ "backup": {
+  "command": "bench --site tenant-a.localhost backup --with-files (encrypt_backup=1, umask 027)",
+  "files": {
+   "database-enc.sql.gz": "PGP symmetric AES-256",
+   "files-enc.tar": "PGP symmetric AES-256",
+   "private-files-enc.tar": "PGP symmetric AES-256",
+   "site_config_backup-enc.json": "PLAIN JSON despite the -enc name; contains db_password and encryption_key (finding SEC-15)"
+  },
+  "file_mode": "0640 (owner frappe, group frappe; no access for others)",
+  "backup_encryption_key": "copied to /root/.mymark-poc/tenant-a-backup-encryption-key (separate store, mode 600); still also in site_config.json because Frappe needs it to create backups"
+ },
+ "restore": {
+  "target": "restore-test.localhost",
+  "command": "bench --site restore-test.localhost restore <db-enc> --with-public-files <files-enc> --with-private-files <private-enc> --encryption-key <from separate store>",
+  "rc": 0,
+  "restore_s": 5,
+  "source_counts": [
+   "gl_entries\t113\t455790.00\t455790.00",
+   "sales_invoices_submitted\t4\t40000.00\t",
+   "purchase_orders\t5\t\t",
+   "stock_ledger\t66\t9140.00\t",
+   "work_orders\t4\t\t",
+   "employees\t15\t\t",
+   "salary_slips\t3\t149400.00\t",
+   "files_private\t1\t\t",
+   "users\t18\t\t"
+  ],
+  "restored_counts": [
+   "gl_entries\t113\t455790.00\t455790.00",
+   "sales_invoices_submitted\t4\t40000.00\t",
+   "purchase_orders\t5\t\t",
+   "stock_ledger\t66\t9140.00\t",
+   "work_orders\t4\t\t",
+   "employees\t15\t\t",
+   "salary_slips\t3\t149400.00\t",
+   "files_private\t1\t\t",
+   "users\t18\t\t"
+  ],
+  "identical": true,
+  "runbook_step_SEC-10": "copied encryption_key from the config backup into the restored site's site_config.json",
+  "source_api_key_on_restored_site_after_key_restore": 200,
+  "source_api_key_on_restored_site_before (Phase 5)": 401
+ },
+ "not_done": [
+  "off-host copy (no second host in the sandbox)",
+  "scheduled backups",
+  "point-in-time recovery"
+ ]
+}
