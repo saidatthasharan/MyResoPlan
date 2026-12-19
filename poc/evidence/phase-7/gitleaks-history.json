@@ -1,0 +1,62 @@
+{
+  "tool": "gitleaks 8.30.1 (checksum verified)",
+  "command": "gitleaks git --redact . (all 19 commits)",
+  "findings": [
+    {
+      "RuleID": "generic-api-key",
+      "File": "poc/evidence/full-run-20261219-144815.log",
+      "StartLine": 23,
+      "Commit": "d7aa3ef69faff0d435bc2e954c7710598d4b9122",
+      "Match": "API: REDACTED ",
+      "verdict": "false positive: test item code after 'API:'"
+    },
+    {
+      "RuleID": "generic-api-key",
+      "File": "poc/evidence/full-run-20261219-145400.log",
+      "StartLine": 23,
+      "Commit": "d7aa3ef69faff0d435bc2e954c7710598d4b9122",
+      "Match": "API: REDACTED ",
+      "verdict": "false positive: test item code after 'API:'"
+    },
+    {
+      "RuleID": "generic-api-key",
+      "File": "poc/evidence/fit-gap/unproven_garage_api_log.jsonl",
+      "StartLine": 15,
+      "Commit": "d7aa3ef69faff0d435bc2e954c7710598d4b9122",
+      "Match": "verification_token\": \"REDACTED\"",
+      "verdict": "SHA-256 hash of emailed key (not usable); redacted in current copy (SEC-16 info)"
+    },
+    {
+      "RuleID": "generic-api-key",
+      "File": "poc/evidence/fit-gap/unproven_garage_api_log.jsonl",
+      "StartLine": 57,
+      "Commit": "d7aa3ef69faff0d435bc2e954c7710598d4b9122",
+      "Match": "verification_token\": \"REDACTED\"",
+      "verdict": "SHA-256 hash of emailed key (not usable); redacted in current copy (SEC-16 info)"
+    },
+    {
+      "RuleID": "generic-api-key",
+      "File": "poc/evidence/full-run-hardened-20261219-091547.log",
+      "StartLine": 23,
+      "Commit": "a730acf8e7dee507e490f75a3268c3e0d9e80e68",
+      "Match": "API: REDACTED ",
+      "verdict": "false positive: test item code after 'API:'"
+    },
+    {
+      "RuleID": "generic-api-key",
+      "File": "poc/evidence/full-run-20261219-083003.log",
+      "StartLine": 23,
+      "Commit": "2ad97aeddf1566108123a3d246bbd96ff47e02b3",
+      "Match": "API: REDACTED ",
+      "verdict": "false positive: test item code after 'API:'"
+    },
+    {
+      "RuleID": "generic-api-key",
+      "File": "poc/evidence/full-run-phase6-20261219-090056.log",
+      "StartLine": 23,
+      "Commit": "2ad97aeddf1566108123a3d246bbd96ff47e02b3",
+      "Match": "API: REDACTED ",
+      "verdict": "false positive: test item code after 'API:'"
+    }
+  ]
+}

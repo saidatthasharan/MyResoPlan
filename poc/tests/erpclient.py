@@ -143,7 +143,9 @@ class ERPClient:
 		return self.get_doc(doctype, name)
 
 
-SENSITIVE_KEYS = {"api_key", "api_secret", "password", "new_password", "old_password", "pwd", "secret", "token", "webhook_secret"}
+SENSITIVE_KEYS = {"api_key", "api_secret", "password", "new_password", "old_password", "pwd", "secret", "token", "webhook_secret",
+	# Phase 7 history audit: ERPNext's public booking endpoint returns this (a hash) to guests (SEC-16); keep it out of evidence
+	"verification_token"}
 
 
 def redact(obj):
