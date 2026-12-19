@@ -120,6 +120,15 @@ class ERPClient:
 		d = self.insert(doctype, doc)
 		return self.submit(doctype, d["name"])
 
+	def run_method(self, doctype, name, method, data=None):
+		"""Call a whitelisted controller method on a document (POST /api/resource/<dt>/<name>/)."""
+		body = dict(data or {})
+		body["run_method"] = method
+		res = self.request(
+			"POST", f"/api/resource/{urllib.parse.quote(doctype)}/{urllib.parse.quote(str(name), safe='')}/", data=body
+		)
+		return res.get("message", res)
+
 	def call(self, method, data=None):
 		res = self.request("POST", f"/api/method/{method}", data=data or {})
 		return res.get("message", res)

@@ -1,0 +1,93 @@
+[
+  {
+    "scenario": "B1 Employee creation via API (HR Manager key)",
+    "expected": "3 synthetic employees created, Active",
+    "actual": "HR-EMP-00007, HR-EMP-00008, HR-EMP-00009 status=Active",
+    "status": "PASS",
+    "evidence": ""
+  },
+  {
+    "scenario": "B2a Lifecycle: promotion updates employee",
+    "expected": "Designation Engineer -> Manager after submitted promotion",
+    "actual": "HR-EMP-PRO-2026-00003 docstatus=1; designation now Manager",
+    "status": "PASS",
+    "evidence": ""
+  },
+  {
+    "scenario": "B2b Lifecycle: separation",
+    "expected": "Employee C status Left with relieving date",
+    "actual": "HR-EMP-00009 status=Left relieving_date=2026-12-19",
+    "status": "PASS",
+    "evidence": ""
+  },
+  {
+    "scenario": "B3 Leave allocation, application and balance",
+    "expected": "10 allocated, 2 days approved (Mon 21 + Tue 22 Dec) -> balance 8",
+    "actual": "HR-LAL-2026-00003; HR-LAP-2026-00003 days=2.0 status=Approved; balance=8.0",
+    "status": "PASS",
+    "evidence": ""
+  },
+  {
+    "scenario": "B4 Attendance",
+    "expected": "Present marked for 18 Dec; duplicate refused; approved leave created 2 'On Leave' records",
+    "actual": "HR-ATT-2026-00007 Present; duplicate -> DuplicateAttendanceError; on-leave records=[('2026-12-21', 'Casual Leave'), ('2026-12-22', 'Casual Leave')]",
+    "status": "PASS",
+    "evidence": ""
+  },
+  {
+    "scenario": "B5a Payroll calculation (synthetic)",
+    "expected": "Gross 50,000 (25,000/10,000/15,000), deduction 200, net 49,800",
+    "actual": "Sal Slip/HR-EMP-00007/00001: earnings={'POC Basic': 25000.0, 'POC HRA': 10000.0, 'POC Special Allowance': 15000.0} gross=50000.0 deduction=200.0 net=49800.0 payment_days=26.0/26.0",
+    "status": "PASS",
+    "evidence": ""
+  },
+  {
+    "scenario": "B5b Payroll workflow -> accounting",
+    "expected": "Slip submitted; accrual JE Dr Salary 50,000 / Cr Payroll Payable 49,800 / Cr Professional Tax Payable 200",
+    "actual": "slip docstatus=1; JE=['ACC-JV-2026-00003']; GL={'POC Professional Tax Payable - TAM': -200.0, 'Salary - TAM': 50000.0, 'Payroll Payable - TAM': -49800.0}",
+    "status": "PASS",
+    "evidence": ""
+  },
+  {
+    "scenario": "B6a Employee can read own record",
+    "expected": "200 for own Employee record",
+    "actual": "read HR-EMP-00007",
+    "status": "PASS",
+    "evidence": ""
+  },
+  {
+    "scenario": "B6b Employee cannot read another employee",
+    "expected": "403 / PermissionError",
+    "actual": "HTTP 403 PermissionError",
+    "status": "PASS",
+    "evidence": ""
+  },
+  {
+    "scenario": "B6c Employee sees only own salary slips",
+    "expected": "Every visible slip belongs to HR-EMP-00007",
+    "actual": "1 visible: ['HR-EMP-00007']",
+    "status": "PASS",
+    "evidence": ""
+  },
+  {
+    "scenario": "B6d Non-HR role cannot read salary data",
+    "expected": "Stock User refused on Salary Slip",
+    "actual": "HTTP 403 PermissionError",
+    "status": "PASS",
+    "evidence": ""
+  },
+  {
+    "scenario": "B6e Employee cannot edit own HR record",
+    "expected": "Write on own Employee refused",
+    "actual": "HTTP 403 PermissionError",
+    "status": "PASS",
+    "evidence": ""
+  },
+  {
+    "scenario": "B7 HR records via API (HR Manager key)",
+    "expected": "3 employees returned with designation and status",
+    "actual": "[('HR-EMP-00007', 'Manager', 'Active'), ('HR-EMP-00008', 'Analyst', 'Active'), ('HR-EMP-00009', 'Associate', 'Left')]",
+    "status": "PASS",
+    "evidence": ""
+  }
+]

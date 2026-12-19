@@ -1,0 +1,86 @@
+[
+  {
+    "scenario": "B1 Employee creation via API (HR Manager key)",
+    "expected": "3 synthetic employees created, Active",
+    "actual": "HR-EMP-00001, HR-EMP-00002, HR-EMP-00003 status=Active",
+    "status": "PASS",
+    "evidence": ""
+  },
+  {
+    "scenario": "B2a Lifecycle: promotion updates employee",
+    "expected": "Designation Engineer -> Manager after submitted promotion",
+    "actual": "HR-EMP-PRO-2026-00001 docstatus=1; designation now Manager",
+    "status": "PASS",
+    "evidence": ""
+  },
+  {
+    "scenario": "B2b Lifecycle: separation",
+    "expected": "Employee C status Left with relieving date",
+    "actual": "HR-EMP-00003 status=Left relieving_date=2026-12-19",
+    "status": "PASS",
+    "evidence": ""
+  },
+  {
+    "scenario": "B3 Leave management",
+    "expected": "balance 8",
+    "actual": "ERROR: HTTP 417: {'exception': 'frappe.exceptions.ValidationError: No Holiday List was found for Employee <strong>HR-EMP-00001</strong> or their company <strong>Tenant A Manufacturing Ltd</strong> for date <strong>12-21-2026</strong>. Please assign through <a href=\"http://tenant-a.localhost/desk/holiday-list-assignment\">Holiday List Assignment</a>', 'exc_type': 'ValidationError', '_exc_source': 'hrms (app)', 'exc': '[\"Traceback (most recent call last):\\\\n  File \\\\\"apps/frappe/frappe/app.py\\\\\", line 134, in appli",
+    "status": "FAIL",
+    "evidence": ""
+  },
+  {
+    "scenario": "B4 Attendance",
+    "expected": "Present marked for 18 Dec; duplicate refused; approved leave created 2 'On Leave' records",
+    "actual": "HR-ATT-2026-00001 Present; duplicate -> DuplicateAttendanceError; on-leave records=[]",
+    "status": "FAIL",
+    "evidence": ""
+  },
+  {
+    "scenario": "B5a Payroll calculation",
+    "expected": "net 49,800",
+    "actual": "ERROR: HTTP 417: {'exception': 'frappe.exceptions.ValidationError: Account type should be set <strong>Payable</strong> for payroll payable account <strong><a href=\"http://tenant-a.localhost/desk/account/Payroll%20Payable%20-%20TAM\">Payroll Payable - TAM</a></strong>, please set and try again', 'exc_type': 'ValidationError', '_exc_source': 'hrms (app)', 'exc': '[\"Traceback (most recent call last):\\\\n  File \\\\\"apps/frappe/frappe/app.py\\\\\", line 134, in application\\\\n    response = frappe.api.handle(request)\\\\n  Fi",
+    "status": "FAIL",
+    "evidence": ""
+  },
+  {
+    "scenario": "B5b Payroll accounting",
+    "expected": "accrual JE",
+    "actual": "ERROR: 'NoneType' object is not subscriptable",
+    "status": "FAIL",
+    "evidence": ""
+  },
+  {
+    "scenario": "B6a Employee can read own record",
+    "expected": "200 for own Employee record",
+    "actual": "read HR-EMP-00001",
+    "status": "PASS",
+    "evidence": ""
+  },
+  {
+    "scenario": "B6b Employee cannot read another employee",
+    "expected": "403 / PermissionError",
+    "actual": "HTTP 403 PermissionError",
+    "status": "PASS",
+    "evidence": ""
+  },
+  {
+    "scenario": "B6c Employee sees only own salary slips",
+    "expected": "Every visible slip belongs to HR-EMP-00001",
+    "actual": "0 visible: []",
+    "status": "FAIL",
+    "evidence": ""
+  },
+  {
+    "scenario": "B6 Employee permissions",
+    "expected": "protected",
+    "actual": "ERROR: 'NoneType' object is not subscriptable",
+    "status": "FAIL",
+    "evidence": ""
+  },
+  {
+    "scenario": "B7 HR records via API (HR Manager key)",
+    "expected": "3 employees returned with designation and status",
+    "actual": "[('HR-EMP-00001', 'Manager', 'Active'), ('HR-EMP-00002', 'Analyst', 'Active'), ('HR-EMP-00003', 'Associate', 'Left')]",
+    "status": "PASS",
+    "evidence": ""
+  }
+]
