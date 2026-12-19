@@ -1,0 +1,32 @@
+# MyResoPlan
+
+MyResoPlan is the ERP product of the MyMark ecosystem. This repository holds the
+proprietary MyMark code and documentation for the **ERPNext proof of concept (POC)**.
+
+> Status: POC in progress. Nothing here is production-ready, and nothing here is
+> distributed to customers.
+
+## What lives here
+
+| Folder | Contents |
+|---|---|
+| `apps/myresoplan/` | MyResoPlan custom Frappe app (customizations kept out of ERPNext core) |
+| `adapters/erpnext-adapter/` | MyMark ERPNext Adapter: the only layer that talks to the ERPNext REST API |
+| `poc/tests/` | POC test scripts for accounting, HR, procurement, inventory and manufacturing |
+| `poc/evidence/` | Logs, API request/response samples and screenshots from real test runs |
+| `docs/` | Source audit, architecture, fit-gap, security, licensing and checkpoint reports |
+| `deploy/` | Development and deployment configuration (no secrets) |
+| `scripts/` | Setup and helper scripts |
+
+## What does NOT live here
+
+ERPNext, Frappe Framework and Frappe HR are **not** copied or vendored into this
+repository. They are open-source (GPL-3.0 / MIT) upstream projects, cloned
+separately at pinned release tags. See [`UPSTREAM.md`](UPSTREAM.md).
+
+## Rules for this repository
+
+- Never commit secrets, credentials, `.env` files, `site_config.json`, or database dumps.
+- Use synthetic data only. No real employee, customer or supplier data.
+- Do not modify upstream ERPNext / Frappe / HRMS code. Customize through the custom app.
+- Small, reviewable commits.

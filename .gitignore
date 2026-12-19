@@ -1,0 +1,56 @@
+# --- Secrets & environment (never commit) ---
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+site_config.json
+common_site_config.json
+**/secrets/
+*credentials*.json
+
+# --- Database dumps / backups (may contain personal data) ---
+*.sql
+*.sql.gz
+*.dump
+*.bak
+backups/
+**/private/backups/
+
+# --- Upstream source must stay outside this repo ---
+upstream/
+frappe-bench/
+apps/frappe/
+apps/erpnext/
+apps/hrms/
+
+# --- Python ---
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+env/
+*.egg-info/
+.pytest_cache/
+.coverage
+htmlcov/
+
+# --- Node ---
+node_modules/
+dist/
+build/
+*.log
+npm-debug.log*
+yarn-error.log*
+
+# --- Editors / OS ---
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# --- POC evidence: keep logs/screenshots, never raw data exports ---
+poc/evidence/**/*.csv
+poc/evidence/**/*.xlsx
