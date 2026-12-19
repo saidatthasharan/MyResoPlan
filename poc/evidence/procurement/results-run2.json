@@ -1,0 +1,79 @@
+[
+  {
+    "scenario": "C1 Supplier management via API",
+    "expected": "2 suppliers exist and are readable by the buyer's key",
+    "actual": "buyer sees ['POC Supplier Alpha', 'POC Supplier Beta']",
+    "status": "PASS",
+    "evidence": ""
+  },
+  {
+    "scenario": "C2a Buyer drafts RFQ but cannot submit it",
+    "expected": "Draft created; submit by Purchase User refused (ERPNext grants RFQ submit to Purchase Manager)",
+    "actual": "PUR-RFQ-2026-00002 created; submit -> HTTP 403 PermissionError",
+    "status": "PASS",
+    "evidence": ""
+  },
+  {
+    "scenario": "C2b Manager submits RFQ",
+    "expected": "RFQ for 100 units to 2 suppliers, submitted",
+    "actual": "PUR-RFQ-2026-00002 docstatus=1 suppliers=2",
+    "status": "PASS",
+    "evidence": ""
+  },
+  {
+    "scenario": "C3 Supplier quotations linked to RFQ",
+    "expected": "Alpha 900, Beta 850, both linked to the RFQ",
+    "actual": "PUR-SQTN-2026-00001=900.0, PUR-SQTN-2026-00002=850.0",
+    "status": "PASS",
+    "evidence": ""
+  },
+  {
+    "scenario": "C4a Purchase order from cheapest quotation",
+    "expected": "PO to POC Supplier Beta for 850, workflow state Draft",
+    "actual": "PUR-ORD-2026-00001 supplier=POC Supplier Beta total=850.0 state=Draft",
+    "status": "PASS",
+    "evidence": ""
+  },
+  {
+    "scenario": "C4a2 Buyer cannot bypass workflow with direct submit",
+    "expected": "frappe.client.submit on PO refused while workflow is active",
+    "actual": "request succeeded (not denied)",
+    "status": "FAIL",
+    "evidence": ""
+  },
+  {
+    "scenario": "C4 PO approval workflow",
+    "expected": "approved PO",
+    "actual": "ERROR: HTTP 417: {'exception': 'frappe.model.workflow.WorkflowTransitionError: Not a valid Workflow Action', 'exc_type': 'WorkflowTransitionError', 'exc': '[\"Traceback (most recent call last):\\\\n  File \\\\\"apps/frappe/frappe/app.py\\\\\", line 134, in application\\\\n    response = frappe.api.handle(request)\\\\n  File \\\\\"apps/frappe/frappe/api/__init__.py\\\\\", line 63, in handle\\\\n    data = endpoint(**arguments)\\\\n  File \\\\\"apps/frappe/frappe/api/v1.py\\\\\", line 39, in handle_rpc_call\\\\n    return frappe.handler.handle(",
+    "status": "FAIL",
+    "evidence": ""
+  },
+  {
+    "scenario": "C5 Purchase receipt against PO (Stock User)",
+    "expected": "100 received; PO 100% received; stock 100",
+    "actual": "MAT-PRE-2026-00001; PO per_received=100.0; stock qty=100.0",
+    "status": "PASS",
+    "evidence": ""
+  },
+  {
+    "scenario": "C6 PO, receipt and invoice reconcile",
+    "expected": "PO = PR = PI = 850; PO 100% billed; invoice lines link PO and PR",
+    "actual": "PO=850.0 PR=850.0 PI=850.0 (ACC-PINV-2026-00003); per_billed=100.0; links_ok=True",
+    "status": "PASS",
+    "evidence": ""
+  },
+  {
+    "scenario": "C7 Purchasing records via API (buyer key)",
+    "expected": "PO readable with status and workflow state",
+    "actual": "[{'name': 'PUR-ORD-2026-00001', 'supplier': 'POC Supplier Beta', 'grand_total': 850.0, 'status': 'Completed', 'workflow_state': 'Approved'}]",
+    "status": "PASS",
+    "evidence": ""
+  },
+  {
+    "scenario": "C8 Audit trail of PO changes",
+    "expected": "Creator = buyer; Version log records workflow changes by buyer and manager",
+    "actual": "owner=poc.buyer@tenant-a.example.com; 1 versions; workflow changes by ['poc.buyer@tenant-a.example.com']",
+    "status": "FAIL",
+    "evidence": ""
+  }
+]

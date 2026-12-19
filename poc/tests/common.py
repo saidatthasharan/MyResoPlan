@@ -63,14 +63,14 @@ def ensure_api_user(admin: ERPClient, domain: str, email: str, roles: list[str],
 
 
 def expect_denied(fn) -> tuple[bool, str]:
-	"""Run fn; return (True, detail) if ERPNext refused with 403/417 PermissionError."""
+	"""Run fn; return (True, detail) if ERPNext refused it (403 PermissionError or a workflow refusal)."""
 	try:
 		fn()
 		return False, "request succeeded (not denied)"
 	except ERPError as e:
 		body = e.body if isinstance(e.body, dict) else {}
 		exc_type = body.get("exc_type", "")
-		denied = e.status == 403 or exc_type == "PermissionError"
+		denied = e.status == 403 or exc_type in ("PermissionError", "WorkflowTransitionError", "WorkflowPermissionError")
 		return denied, f"HTTP {e.status} {exc_type}".strip()
 
 

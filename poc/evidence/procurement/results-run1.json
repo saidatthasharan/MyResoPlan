@@ -1,0 +1,58 @@
+[
+  {
+    "scenario": "C1 Supplier management via API",
+    "expected": "2 suppliers exist and are readable by the buyer's key",
+    "actual": "buyer sees ['POC Supplier Alpha', 'POC Supplier Beta']",
+    "status": "PASS",
+    "evidence": ""
+  },
+  {
+    "scenario": "C2 Request for quotation",
+    "expected": "RFQ submitted",
+    "actual": "ERROR: HTTP 403: {'exception': 'frappe.exceptions.PermissionError', 'exc_type': 'PermissionError', 'exc': '[\"Traceback (most recent call last):\\\\n  File \\\\\"apps/frappe/frappe/app.py\\\\\", line 134, in application\\\\n    response = frappe.api.handle(request)\\\\n  File \\\\\"apps/frappe/frappe/api/__init__.py\\\\\", line 63, in handle\\\\n    data = endpoint(**arguments)\\\\n  File \\\\\"apps/frappe/frappe/api/v1.py\\\\\", line 39, in handle_rpc_call\\\\n    return frappe.handler.handle()\\\\n           ~~~~~~~~~~~~~~~~~~~~~^^\\\\n  File \\",
+    "status": "FAIL",
+    "evidence": ""
+  },
+  {
+    "scenario": "C3 Supplier quotations",
+    "expected": "two quotes",
+    "actual": "ERROR: 'NoneType' object is not subscriptable",
+    "status": "FAIL",
+    "evidence": ""
+  },
+  {
+    "scenario": "C4 PO approval workflow",
+    "expected": "approved PO",
+    "actual": "ERROR: min() iterable argument is empty",
+    "status": "FAIL",
+    "evidence": ""
+  },
+  {
+    "scenario": "C5 Purchase receipt",
+    "expected": "received",
+    "actual": "ERROR: 'NoneType' object is not subscriptable",
+    "status": "FAIL",
+    "evidence": ""
+  },
+  {
+    "scenario": "C6 Reconciliation",
+    "expected": "850 everywhere",
+    "actual": "ERROR: 'NoneType' object is not subscriptable",
+    "status": "FAIL",
+    "evidence": ""
+  },
+  {
+    "scenario": "C7 API access",
+    "expected": "PO readable",
+    "actual": "ERROR: 'NoneType' object is not subscriptable",
+    "status": "FAIL",
+    "evidence": ""
+  },
+  {
+    "scenario": "C8 Auditability",
+    "expected": "version history",
+    "actual": "ERROR: 'NoneType' object is not subscriptable",
+    "status": "FAIL",
+    "evidence": ""
+  }
+]
