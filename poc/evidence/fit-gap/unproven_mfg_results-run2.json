@@ -1,0 +1,44 @@
+[
+  {
+    "scenario": "M1 Routing + workstation rates give the operating cost in the BOM",
+    "expected": "Cut 30 min @60/h = 30 + Assemble 15 min @40/h = 10 -> operating 40; materials 30 + 4x5 = 50; total 90",
+    "actual": "BOM-POC-TABLE-144726-001 ops=[('POC Cut', 30.0, 0.0, 0.0), ('POC Assemble', 15.0, 0.0, 0.0)] operating_cost=0.0 raw_material_cost=50.0 total_cost=50.0",
+    "status": "FAIL",
+    "evidence": ""
+  },
+  {
+    "scenario": "M2 Job cards per operation, time booked, downtime logged",
+    "expected": "WO for 2 tables -> 2 job cards (Cut, Assemble); Cut job card 35 min, 2 done, submitted -> WO operation shows 2 done; downtime 20 min recorded",
+    "actual": "MFG-WO-2026-00007 job cards=[('PO-JOB00001', 'POC Cut', 2.0), ('PO-JOB00002', 'POC Assemble', 2.0)]; PO-JOB00001 status=Completed total_time=35.0 done=2.0; WO ops={'POC Cut': (2.0, 35.0), 'POC Assemble': (0.0, 0.0)}; DT-00001 downtime=19.99998 min reason=Machine malfunction",
+    "status": "FAIL",
+    "evidence": ""
+  },
+  {
+    "scenario": "M3 Production plan (MRP): net material needs -> purchase request + work order",
+    "expected": "Plan 5 desks; 2 boards on hand -> need 3 boards + 10 frames; plan raises material request(s) and a work order for 5",
+    "actual": "MFG-PP-2026-00002 requirement={'POC-BOARD-144726': 3, 'POC-FRAME-144726': 10}; material requests=[{'name': 'MAT-MR-2026-00002', 'material_request_type': 'Purchase'}, {'name': 'MAT-MR-2026-00002', 'material_request_type': 'Purchase'}]; work orders=[{'name': 'MFG-WO-2026-00008', 'qty': 5.0, 'production_item': 'POC-DESK-144726'}]",
+    "status": "PASS",
+    "evidence": ""
+  },
+  {
+    "scenario": "M3b Master production schedule captures sales-order demand",
+    "expected": "Sales order for 3 tables due 2027-01-15 appears in the MPS demand for POC-TABLE-144726",
+    "actual": "SAL-ORD-2026-00002; MPS26-000002 sales orders=['SAL-ORD-2026-00001', 'SAL-ORD-2026-00002']; MPS rows for table=[('POC-TABLE-144726', 3.0, '2027-01-15')]",
+    "status": "PASS",
+    "evidence": ""
+  },
+  {
+    "scenario": "M4 Incoming quality inspection blocks bad goods; non-conformance logged",
+    "expected": "Receipt blocked without inspection; 25 mm reading -> inspection Rejected and receipt still blocked; non-conformance opened; 20 mm -> Accepted, receipt posts",
+    "actual": "MAT-PRE-2026-00008: no QI -> blocked: ; MAT-QA-2026-00002 status=Rejected -> blocked: ; QA-NC-00007 status=Open; MAT-QA-2026-00003 status=Accepted; receipt docstatus=1",
+    "status": "PASS",
+    "evidence": ""
+  },
+  {
+    "scenario": "M5 Subcontracting",
+    "expected": "10 painted legs received",
+    "actual": "ERROR: HTTP 417: {'exc_type': 'ValidationError', '_server_messages': '[\"{\\\\\"message\\\\\":\\\\\"Item Price added for <a href=\\\\\\\\\\\\\"http://tenant-a.localhost/desk/item/POC-PAINTING-144726\\\\\\\\\\\\\" rel=\\\\\\\\\\\\\"noopener noreferrer\\\\\\\\\\\\\">POC-PAINTING-144726</a> in Price List - Standard Buying\\\\\",\\\\\"as_table\\\\\":false,\\\\\"title\\\\\":\\\\\"Message\\\\\",\\\\\"alert\\\\\":1}\",\"{\\\\\"message\\\\\":\\\\\"Row #1: Finished Good Item POC-PLEG-144726 must be a sub-contracted item\\\\\",\\\\\"as_table\\\\\":false,\\\\\"title\\\\\":\\\\\"Message\\\\\",\\\\\"indicator\\\\\":\\\\\"red\\\\\",",
+    "status": "FAIL",
+    "evidence": ""
+  }
+]

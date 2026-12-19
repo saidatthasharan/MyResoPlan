@@ -1,0 +1,16 @@
+[
+  {
+    "scenario": "H1 Hotel stay invoiced (room nights + extra charge)",
+    "expected": "2 nights x 120 = 240 + minibar 3 x 5 = 15 -> invoice 255 submitted, GL balanced",
+    "actual": "HTL-RES-2026-00014 net_total=240.0; ACC-SINV-2026-00001 grand_total=255.0; GL debit=255.0 credit=255.0; GAPS: no folio DocType, invoice fields linking to reservation=none, reservation status after invoicing=Booked",
+    "status": "PASS",
+    "evidence": ""
+  },
+  {
+    "scenario": "H2 Dish recipe costed from ingredient prices (BOM)",
+    "expected": "0.2 kg x 5 + 2 x 0.25 + 0.05 kg x 20 = 2.50 per dish",
+    "actual": "BOM-POC-DISH-CARBONARA-001 raw_material_cost=2.5 total_cost=2.5; lines=[('POC-ING-PASTA', 0.2, 5.0, 1.0), ('POC-ING-EGG', 2.0, 0.25, 0.5), ('POC-ING-CHEESE', 0.05, 20.0, 1.0)]",
+    "status": "PASS",
+    "evidence": ""
+  }
+]

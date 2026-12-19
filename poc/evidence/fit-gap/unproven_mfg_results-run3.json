@@ -1,0 +1,44 @@
+[
+  {
+    "scenario": "M1 Routing + workstation rates give the operating cost in the BOM",
+    "expected": "Cut 30 min @60/h = 30 + Assemble 15 min @40/h = 10 -> operating 40; materials 30 + 4x5 = 50; total 90",
+    "actual": "BOM-POC-TABLE-144748-001 ops=[('POC Cut', 30.0, 60.0, 30.0), ('POC Assemble', 15.0, 40.0, 10.0)] operating_cost=40.0 raw_material_cost=50.0 total_cost=90.0",
+    "status": "PASS",
+    "evidence": ""
+  },
+  {
+    "scenario": "M2 Job cards + downtime",
+    "expected": "2 job cards, downtime 20",
+    "actual": "ERROR: HTTP 417: {'exc_type': 'OverlapError', '_server_messages': '[\"{\\\\\"message\\\\\":\\\\\"Row 1: From Time and To Time of PO-JOB00003 is overlapping with PO-JOB00001\\\\\",\\\\\"as_table\\\\\":false,\\\\\"title\\\\\":\\\\\"Message\\\\\",\\\\\"indicator\\\\\":\\\\\"red\\\\\",\\\\\"raise_exception\\\\\":1,\\\\\"__frappe_exc_id\\\\\":\\\\\"41a0a84b8c5fc2398fc163e4a9ba33cbe7dba3e93f87661e4acf6078\\\\\"}\"]'}",
+    "status": "FAIL",
+    "evidence": ""
+  },
+  {
+    "scenario": "M3 Production plan (MRP): net material needs -> purchase request + work order",
+    "expected": "Plan 5 desks; 2 boards on hand -> need 3 boards + 10 frames; plan raises material request(s) and a work order for 5",
+    "actual": "MFG-PP-2026-00003 requirement={'POC-BOARD-144748': 3, 'POC-FRAME-144748': 10}; material requests=[{'name': 'MAT-MR-2026-00003', 'material_request_type': 'Purchase'}, {'name': 'MAT-MR-2026-00003', 'material_request_type': 'Purchase'}]; work orders=[{'name': 'MFG-WO-2026-00010', 'qty': 5.0, 'production_item': 'POC-DESK-144748'}]",
+    "status": "PASS",
+    "evidence": ""
+  },
+  {
+    "scenario": "M3b Master production schedule captures sales-order demand",
+    "expected": "Sales order for 3 tables due 2027-01-15 appears in the MPS demand for POC-TABLE-144748",
+    "actual": "SAL-ORD-2026-00003; MPS26-000003 sales orders=['SAL-ORD-2026-00001', 'SAL-ORD-2026-00002', 'SAL-ORD-2026-00003']; MPS rows for table=[('POC-TABLE-144748', 3.0, '2027-01-15')]",
+    "status": "PASS",
+    "evidence": ""
+  },
+  {
+    "scenario": "M4 Incoming quality inspection blocks bad goods; non-conformance logged",
+    "expected": "Receipt blocked without inspection; 25 mm reading -> inspection Rejected and receipt still blocked; non-conformance opened; 20 mm -> Accepted, receipt posts",
+    "actual": "MAT-PRE-2026-00009: no QI -> blocked: Row #1: Quality Inspection is required for Item <strong>POC-PLY-144748</strong>; MAT-QA-2026-00004 status=Rejected -> blocked: Row #1: Quality Inspection <a href=\"http://tenant-a.localhost/desk/quality-inspection/MAT-QA-2026-00004\" rel=\"noopener noreferrer\">MAT-QA-2026-00004</a> was rej; QA-NC-00008 status=Open; MAT-QA-2026-00005 status=Accepted; receipt docstatus=1",
+    "status": "PASS",
+    "evidence": ""
+  },
+  {
+    "scenario": "M5 Subcontracting: materials sent to supplier, finished goods received",
+    "expected": "PO for painting 10 legs -> subcontracting order needs 10 legs + 1 L paint -> sent to supplier warehouse -> receipt brings 10 painted legs, supplier stock consumed",
+    "actual": "PUR-ORD-2026-00007 -> SC-ORD-2026-00001 supplied=[('POC-LEG-144748', 10.0), ('POC-PAINT-144748', 1.0)]; MAT-STE-2026-00051 (Send to Subcontractor); MAT-SCR-2026-00001 total=80.0; painted legs in Stores=[{'actual_qty': 10.0}]; left at supplier=[{'item_code': 'POC-PAINT-144748', 'actual_qty': 0.0}, {'item_code': 'POC-LEG-144748', 'actual_qty': 0.0}]",
+    "status": "PASS",
+    "evidence": ""
+  }
+]

@@ -1,0 +1,58 @@
+[
+  {
+    "scenario": "P4 Recruitment flow",
+    "expected": "applicant to employee",
+    "actual": "ERROR: HTTP 417: {'exc_type': 'ValidationError', '_server_messages': '[\"{\\\\\"message\\\\\":\\\\\"Interview Type Name is required\\\\\",\\\\\"as_table\\\\\":false,\\\\\"title\\\\\":\\\\\"Message\\\\\",\\\\\"indicator\\\\\":\\\\\"red\\\\\",\\\\\"raise_exception\\\\\":1,\\\\\"__frappe_exc_id\\\\\":\\\\\"fd5e6408c53f4e92e2e87eec9af757c3387c4a0d1efe27dfd256084e\\\\\"}\"]'}",
+    "status": "FAIL",
+    "evidence": ""
+  },
+  {
+    "scenario": "P1a Onboarding checklist",
+    "expected": "project + 2 tasks",
+    "actual": "ERROR: 'NoneType' object is not subscriptable",
+    "status": "FAIL",
+    "evidence": ""
+  },
+  {
+    "scenario": "P1b Employee transfer updates the employee record",
+    "expected": "Department Production -> Quality Management after submit",
+    "actual": "HR-EMP-TRN-2026-00001: department now Quality Management - TAM",
+    "status": "PASS",
+    "evidence": ""
+  },
+  {
+    "scenario": "P2 Shift check-ins produce attendance automatically",
+    "expected": "Check-in linked to the assigned shift; auto-attendance marks 17 Dec Present with ~8 h",
+    "actual": "checkin shift=POC Day Shift 142210; attendance=[{'name': 'HR-ATT-2026-00017', 'status': 'Present', 'working_hours': 8.05, 'shift': 'POC Day Shift 142210'}]",
+    "status": "PASS",
+    "evidence": ""
+  },
+  {
+    "scenario": "P3 Income tax slab applied in payroll (generic mechanism)",
+    "expected": "Joined 1 Dec, 10,000 taxable in the period, flat 10% slab -> tax 1,000 on the December slip",
+    "actual": "Sal Slip/HR-EMP-00021/00001 gross=10000.0 deductions={'POC Income Tax': 1000.0}",
+    "status": "PASS",
+    "evidence": ""
+  },
+  {
+    "scenario": "P5 Performance: goal progress flows into the appraisal",
+    "expected": "Goal at 80% on a 100%-weight KRA -> appraisal KRA completion 80, score 80",
+    "actual": "HR-APR-2026-00001 kra rows=[]; goal HR-GOAL-2026-0001",
+    "status": "FAIL",
+    "evidence": ""
+  },
+  {
+    "scenario": "P6 Expense claims and advances",
+    "expected": "GL 500/300/200",
+    "actual": "ERROR: HTTP 403: {'exc_type': 'PermissionError', '_server_messages': '[\"{\\\\\"message\\\\\":\\\\\"User <strong>poc.hr.manager@tenant-a.example.com</strong> does not have doctype access via role permission for document <strong>Employee Advance</strong>\\\\\",\\\\\"as_table\\\\\":false,\\\\\"title\\\\\":\\\\\"Message\\\\\"}\"]', '_error_message': 'No permission for Employee Advance'}",
+    "status": "FAIL",
+    "evidence": ""
+  },
+  {
+    "scenario": "P7 Training: event held and result recorded",
+    "expected": "Event submitted; result submitted with 4 h / grade A for the attendee",
+    "actual": "POC Safety Session 142210 -> HR-TRR-2026-00001 docstatus=1 rows=[('HR-EMP-00024', 4.0, 'A')]; event attendee status=['Completed']",
+    "status": "PASS",
+    "evidence": ""
+  }
+]

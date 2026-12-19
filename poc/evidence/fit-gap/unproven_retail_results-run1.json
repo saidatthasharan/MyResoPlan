@@ -1,0 +1,37 @@
+[
+  {
+    "scenario": "R1 Loyalty points earned on purchase and redeemed at checkout",
+    "expected": "Spend 100 -> 100 points; redeem 50 points (x0.10 = 5.00) on a 50.00 basket -> pays 45.00; points ledger shows the redemption",
+    "actual": "ACC-SINV-2026-00006 earned=[{'loyalty_points': 100}]; ACC-SINV-2026-00007 grand_total=50.0 loyalty_amount=5.0 outstanding=45.0; ledger=[('ACC-SINV-2026-00006', 100), ('ACC-SINV-2026-00007', 45), ('ACC-SINV-2026-00007', -50)] balance=95",
+    "status": "PASS",
+    "evidence": ""
+  },
+  {
+    "scenario": "R2 Coupon code gives discount only when entered",
+    "expected": "10 x 3.00: without code 30.00; with code 20% off -> 24.00; coupon use count 1",
+    "actual": "no code: ACC-SINV-2026-00008 total=30.0; with code POCSAVE144316: ACC-SINV-2026-00009 total=24.0; used=1",
+    "status": "PASS",
+    "evidence": ""
+  },
+  {
+    "scenario": "R3 Automatic reorder",
+    "expected": "MR for 50",
+    "actual": "ERROR: ERPClient.get_list() got an unexpected keyword argument 'parent_doctype'",
+    "status": "FAIL",
+    "evidence": ""
+  },
+  {
+    "scenario": "R4 Offline POS available in ERPNext v16 (source check)",
+    "expected": "POS page code contains an offline mode (local store / service worker / online check)",
+    "actual": "9 POS JS files scanned; matches={'navigator.onLine': 0, 'serviceWorker': 0, 'indexedDB': 0, 'localforage': 0, 'offline': 0}. No offline mode in v16 POS: every sale needs the server -> GAP confirmed",
+    "status": "FAIL",
+    "evidence": ""
+  },
+  {
+    "scenario": "R5 Online shop: product listed, shopper orders from cart (webshop on ext-test)",
+    "expected": "Published item appears in shop search; website user adds 3 x 4.00 to cart, places order -> submitted Sales Order 12.00",
+    "actual": "apps webshop=0.0.1 payments=16.0.2; website item=['WEB-ITM-0001', 'POC Green Tea 144316']; search lists=['POC-WEB-TEA-144316']; cart=ok; order SAL-ORD-2026-00001 customer=Synthetic Shopper docstatus=1 total=12.0",
+    "status": "PASS",
+    "evidence": ""
+  }
+]

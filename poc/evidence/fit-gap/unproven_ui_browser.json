@@ -1,0 +1,23 @@
+{
+ "steps": [
+  {
+   "step": "open /hrms",
+   "url": "https://tenant-a.localhost/hrms/login"
+  },
+  {
+   "step": "login request",
+   "status": 200
+  },
+  {
+   "step": "after login",
+   "url": "https://tenant-a.localhost/hrms/home",
+   "shows_first_name": true
+  },
+  {
+   "step": "leave applications",
+   "url": "https://tenant-a.localhost/hrms/leave-applications",
+   "mentions_leave": true
+  }
+ ],
+ "page_errors": []
+}

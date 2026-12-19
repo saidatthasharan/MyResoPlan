@@ -1,0 +1,44 @@
+[
+  {
+    "scenario": "S1 Guardian record linked to student",
+    "expected": "Student shows guardian as Mother",
+    "actual": "EDU-STU-2026-00010 guardians=[('EDU-GRD-2026-00002', 'Mother')]",
+    "status": "PASS",
+    "evidence": ""
+  },
+  {
+    "scenario": "S2 Admissions: applicant approved -> student created -> enrolled",
+    "expected": "Approved applicant becomes a Student (linked) with a submitted Program Enrollment",
+    "actual": "POC Admissions 143911 -> EDU-APP-2026-00002 -> student EDU-STU-2026-00011 (student_applicant=EDU-APP-2026-00002) -> EDU-ENR-2026-00009 docstatus=1; applicant status now Admitted",
+    "status": "PASS",
+    "evidence": ""
+  },
+  {
+    "scenario": "S3 Timetable tool creates the term schedule and blocks room double-booking",
+    "expected": "Mon+Wed 4-27 Jan 2027 -> 8 lessons for group A; same room/time for group B -> 8 clashes, 0 created",
+    "actual": "group A created=8 errors=0; group B created=0 clashes=8",
+    "status": "PASS",
+    "evidence": ""
+  },
+  {
+    "scenario": "S4a Assessment result graded from grading scale",
+    "expected": "Score 85/100 on A>=80 scale -> grade A",
+    "actual": "EDU-ASP-2026-00002 -> EDU-RES-2026-00002 total=85.0 grade=A",
+    "status": "PASS",
+    "evidence": ""
+  },
+  {
+    "scenario": "S4b Student report card PDF",
+    "expected": "Report card tool returns a PDF for the graded student",
+    "actual": "no PDF: HTTP 417 ValidationError: frappe.exceptions.ValidationError: SQL functions are not allowed as strings in SELECT: count(student) as count. Use dict syntax like {'COUNT': '*'} instead.",
+    "status": "FAIL",
+    "evidence": ""
+  },
+  {
+    "scenario": "S5 Online quiz taken by a student and recorded",
+    "expected": "Student answers 1 of 2 correctly -> score 50, status Pass (passing 50); attempt stored as Quiz Activity",
+    "actual": "evaluate_quiz -> {'result': {'QUESTION-00011': True, 'QUESTION-00012': False}, 'score': 50.0, 'status': 'Pass'}; Quiz Activity=[{'name': 'EDU-QA-2026-00015', 'score': '50', 'status': 'Pass', 'activity_date': '2026-12-19 14:39:12.951230'}]",
+    "status": "PASS",
+    "evidence": ""
+  }
+]

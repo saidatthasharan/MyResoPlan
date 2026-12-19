@@ -1,0 +1,37 @@
+[
+  {
+    "scenario": "R1 Loyalty points earned on purchase and redeemed at checkout",
+    "expected": "Spend 100 -> 100 points; redeem 50 points (x0.10 = 5.00) on a 50.00 basket -> pays 45.00; points ledger shows the redemption",
+    "actual": "ACC-SINV-2026-00010 earned=[{'loyalty_points': 100}]; ACC-SINV-2026-00011 grand_total=50.0 loyalty_amount=5.0 outstanding=45.0; ledger=[('ACC-SINV-2026-00010', 100), ('ACC-SINV-2026-00011', 45), ('ACC-SINV-2026-00011', -50)] balance=95",
+    "status": "PASS",
+    "evidence": ""
+  },
+  {
+    "scenario": "R2 Coupon code gives discount only when entered",
+    "expected": "10 x 3.00: without code 30.00; with code 20% off -> 24.00; coupon use count 1",
+    "actual": "no code: ACC-SINV-2026-00012 total=30.0; with code POCSAVE144329: ACC-SINV-2026-00013 total=24.0; used=1",
+    "status": "PASS",
+    "evidence": ""
+  },
+  {
+    "scenario": "R3 Low stock automatically raises a purchase request",
+    "expected": "Stock 10 < reorder level 20 -> scheduled reorder job creates a Purchase Material Request for 50",
+    "actual": "job exit=0; MR lines=[{'parent': 'MAT-MR-2026-00002', 'qty': 50.0, 'warehouse': 'Stores - TBR'}]; type=Purchase docstatus=1",
+    "status": "PASS",
+    "evidence": ""
+  },
+  {
+    "scenario": "R4 Offline POS available in ERPNext v16 (source check)",
+    "expected": "POS page code contains an offline mode (local store / service worker / online check)",
+    "actual": "9 POS JS files scanned; matches={'navigator.onLine': 0, 'serviceWorker': 0, 'indexedDB': 0, 'localforage': 0, 'offline': 0}. No offline mode in v16 POS: every sale needs the server -> GAP confirmed",
+    "status": "FAIL",
+    "evidence": ""
+  },
+  {
+    "scenario": "R5 Online shop: product listed, shopper orders from cart (webshop on ext-test)",
+    "expected": "Published item appears in shop search; website user adds 3 x 4.00 to cart, places order -> submitted Sales Order 12.00",
+    "actual": "apps webshop=0.0.1 payments=16.0.2; website item=['WEB-ITM-0002', 'POC Green Tea 144329']; search lists=['POC-WEB-TEA-144329']; cart=ok; order SAL-ORD-2026-00002 customer=Synthetic Shopper - 1 docstatus=1 total=12.0",
+    "status": "PASS",
+    "evidence": ""
+  }
+]

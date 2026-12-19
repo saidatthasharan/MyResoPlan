@@ -1,0 +1,44 @@
+[
+  {
+    "scenario": "M1 Routing costing",
+    "expected": "total 90",
+    "actual": "ERROR: HTTP 417: {'exc_type': 'ValidationError', '_server_messages': '[\"{\\\\\"message\\\\\":\\\\\"Cannot enable <strong>With Operations</strong> as <strong>Enable Operations &amp; Job Cards</strong> is disabled in <a href=\\\\\\\\\\\\\"http://tenant-a.localhost/desk/manufacturing-settings/Manufacturing%20Settings\\\\\\\\\\\\\" rel=\\\\\\\\\\\\\"noopener noreferrer\\\\\\\\\\\\\">Manufacturing Settings</a>\\\\\",\\\\\"as_table\\\\\":false,\\\\\"title\\\\\":\\\\\"Operations Not Enabled\\\\\",\\\\\"indicator\\\\\":\\\\\"red\\\\\",\\\\\"raise_exception\\\\\":1,\\\\\"__frappe_exc_id\\\\\":\\\\\"ba66f",
+    "status": "FAIL",
+    "evidence": ""
+  },
+  {
+    "scenario": "M2 Job cards + downtime",
+    "expected": "2 job cards, downtime 20",
+    "actual": "ERROR: 'NoneType' object is not subscriptable",
+    "status": "FAIL",
+    "evidence": ""
+  },
+  {
+    "scenario": "M3 Production plan (MRP): net material needs -> purchase request + work order",
+    "expected": "Plan 5 desks; 2 boards on hand -> need 3 boards + 10 frames; plan raises material request(s) and a work order for 5",
+    "actual": "MFG-PP-2026-00001 requirement={'POC-BOARD-144652': 3, 'POC-FRAME-144652': 10}; material requests=[{'name': 'MAT-MR-2026-00001', 'material_request_type': 'Purchase'}, {'name': 'MAT-MR-2026-00001', 'material_request_type': 'Purchase'}]; work orders=[{'name': 'MFG-WO-2026-00006', 'qty': 5.0, 'production_item': 'POC-DESK-144652'}]",
+    "status": "PASS",
+    "evidence": ""
+  },
+  {
+    "scenario": "M3b Master production schedule captures sales-order demand",
+    "expected": "Sales order for 3 tables due 2027-01-15 appears in the MPS demand for POC-TABLE-144652",
+    "actual": "SAL-ORD-2026-00001; MPS26-000001 sales orders=['SAL-ORD-2026-00001']; MPS rows for table=[('POC-TABLE-144652', 3.0, '2027-01-15')]",
+    "status": "PASS",
+    "evidence": ""
+  },
+  {
+    "scenario": "M4 Quality inspection",
+    "expected": "bad blocked, good posts",
+    "actual": "ERROR: HTTP 417: {'exc_type': 'ValidationError', '_server_messages': '[\"{\\\\\"message\\\\\":\\\\\"Every row of Item <strong>POC-PLY-144652</strong> in Purchase Receipt <strong>MAT-PRE-2026-00007</strong> already has a Quality Inspection\\\\\",\\\\\"as_table\\\\\":false,\\\\\"title\\\\\":\\\\\"Message\\\\\",\\\\\"indicator\\\\\":\\\\\"red\\\\\",\\\\\"raise_exception\\\\\":1,\\\\\"__frappe_exc_id\\\\\":\\\\\"62558ac920cfac83001b28dd0e52243a2465abb425bdf337feb9c346\\\\\"}\"]'}",
+    "status": "FAIL",
+    "evidence": ""
+  },
+  {
+    "scenario": "M5 Subcontracting",
+    "expected": "10 painted legs received",
+    "actual": "ERROR: HTTP 417: {'exc_type': 'UOMMustBeIntegerError', '_server_messages': '[\"{\\\\\"message\\\\\":\\\\\"Row 2: Quantity (0.1) cannot be a fraction. To allow this, disable \\'<strong>Must be Whole Number</strong>\\' in UOM <strong>Nos</strong>.\\\\\",\\\\\"as_table\\\\\":false,\\\\\"title\\\\\":\\\\\"Message\\\\\",\\\\\"indicator\\\\\":\\\\\"red\\\\\",\\\\\"raise_exception\\\\\":1,\\\\\"__frappe_exc_id\\\\\":\\\\\"eefc5f3d13cfe6cc276a130f5ae552bb2a8262da669720fa21675b94\\\\\"}\"]'}",
+    "status": "FAIL",
+    "evidence": ""
+  }
+]

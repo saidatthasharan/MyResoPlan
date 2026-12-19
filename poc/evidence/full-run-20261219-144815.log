@@ -1,0 +1,80 @@
+POC full run 2026-12-19T14:48:15+00:00
+
+===== test_accounting
+[PASS] A1 Company and chart of accounts exist: 73 ledger accounts; root types ['Asset', 'Equity', 'Expense', 'Income', 'Liability']; currency USD
+[PASS] A2 Journal entry posts balanced GL: ACC-JV-2026-00010 docstatus=1; GL debit=50000.0 credit=50000.0; {'Cash - TAM': 50000.0, 'Capital Stock - TAM': -50000.0}
+[PASS] A3 Sales invoice -> receivable + income: ACC-SINV-2026-00006 total=10000.0 outstanding=10000.0; GL {'Service - TAM': -10000.0, 'Debtors - TAM': 10000.0}
+[PASS] A4 Purchase invoice -> payable + expense: ACC-PINV-2026-00012 total=2000.0 outstanding=2000.0; GL {'Creditors - TAM': -2000.0, 'Cost of Goods Sold - TAM': 2000.0}
+[PASS] A5 Customer payment (partial): ACC-PAY-2026-00013 paid=6000.0; invoice outstanding=4000.0 status=Partly Paid
+[PASS] A6 Supplier payment (full): ACC-PAY-2026-00014 paid=2000.0; bill outstanding=0.0 status=Paid
+[PASS] A7 Accounts Receivable report: AR rows=7; this invoice outstanding=4000.0
+[PASS] A8 Accounts Payable report: AP rows=8; rows for this bill=0
+[PASS] A9 Ledger balances reconcile (GL = Trial Balance): GL debit=659250.0 credit=659250.0; TB debit=659250.0 credit=659250.0 (195 GL rows)
+[PASS] A10a Profit & Loss reflects transactions: GL income=60000.0 expense=200030.0 profit=-140030.0; report profit=-140030.0
+[PASS] A10b Balance Sheet balances: GL assets=365630.0 liabilities=205660.0 equity=300000.0 profit=-140030.0; report total assets=365630.0 total credit=365630.0
+[PASS] A11a Accounts User can read invoices via API: read ACC-SINV-2026-00006 grand_total=10000.0
+[PASS] A11b Stock User cannot read Sales Invoice: HTTP 403 PermissionError
+[PASS] A11c Stock User cannot create Journal Entry: HTTP 403 PermissionError
+[PASS] A11d Accounts User cannot delete Company: HTTP 403 PermissionError
+
+accounting: 15/15 passed -> /home/user/mymark-erp-poc/MyResoPlan/poc/evidence/accounting/results.json
+
+===== test_inventory
+[PASS] D1 Stock item created via API: POC-RM-STEEL-144817 is_stock_item=1 valuation=FIFO
+[PASS] D2 Warehouse created via API: POC Main Store - TAM company=Tenant A Manufacturing Ltd
+[PASS] D3 Stock receipts (by Stock User API key): MAT-STE-2026-00056 value=1000.0; MAT-STE-2026-00057 value=600.0
+[PASS] D4 Stock issue valued FIFO: MAT-STE-2026-00058 outgoing value=1240.0
+[PASS] D5 Stock transfer between warehouses: MAT-STE-2026-00059 value=120.0
+[PASS] D6 Stock quantities and valuation reconcile: Main qty=20.0 value=240.0; Stores qty=10.0 value=120.0
+[PASS] D7 Inventory movements traceable: 5 SLE rows; vouchers match=True; net qty=30.0 value=360.0
+[PASS] D8 Inventory reflected in accounting: GL net on Stock In Hand - TAM for these entries=360.0
+[PASS] D9 Stock Balance report: 2 rows; bal_qty=30.0 bal_val=360.0
+[PASS] D10 Accounts User cannot create Stock Entry: HTTP 403 PermissionError
+
+inventory: 10/10 passed -> /home/user/mymark-erp-poc/MyResoPlan/poc/evidence/inventory/results.json
+
+===== test_procurement
+[PASS] C0 Hardening applied: Purchase User has no Submit/Cancel on PO: [{'role': 'Purchase User', 'create': 1, 'write': 1, 'submit': 0, 'cancel': 0}]
+[PASS] C1 Supplier management via API: buyer sees ['POC Supplier Alpha', 'POC Supplier Beta']
+[PASS] C2a Buyer drafts RFQ but cannot submit it: PUR-RFQ-2026-00008 created; submit -> HTTP 403 PermissionError
+[PASS] C2b Manager submits RFQ: PUR-RFQ-2026-00008 docstatus=1 suppliers=2
+[PASS] C3 Supplier quotations linked to RFQ: PUR-SQTN-2026-00013=900.0, PUR-SQTN-2026-00014=850.0
+[PASS] C4a Purchase order from cheapest quotation: PUR-ORD-2026-00009 supplier=POC Supplier Beta total=850.0 state=Draft
+[PASS] C4a2 Buyer cannot bypass workflow with direct submit: HTTP 403 PermissionError
+[PASS] C4b Buyer cannot approve own PO: HTTP 417 WorkflowTransitionError; state after attempt=Pending Approval
+[PASS] C4c Manager approves PO -> submitted: state=Approved docstatus=1
+[PASS] C5 Purchase receipt against PO (Stock User): MAT-PRE-2026-00011; PO per_received=100.0; stock qty=100.0
+[PASS] C6 PO, receipt and invoice reconcile: PO=850.0 PR=850.0 PI=850.0 (ACC-PINV-2026-00013); per_billed=100.0; links_ok=True
+[PASS] C7 Purchasing records via API (buyer key): [{'name': 'PUR-ORD-2026-00009', 'supplier': 'POC Supplier Beta', 'grand_total': 850.0, 'status': 'Completed', 'workflow_state': 'Approved'}]
+[PASS] C8 Audit trail of PO changes: owner=poc.buyer@tenant-a.example.com; 2 versions; workflow changes by ['poc.buyer@tenant-a.example.com', 'poc.purchase.manager@tenant-a.example.com']
+
+procurement: 13/13 passed -> /home/user/mymark-erp-poc/MyResoPlan/poc/evidence/procurement/results.json
+
+===== test_manufacturing
+[PASS] E1 Bill of Materials: BOM-POC-MFG-CHAIR-144819-001 raw_material_cost=12.0 total_cost=12.0 lines=2
+[PASS] E2 Work order (Manufacturing User key): MFG-WO-2026-00013 status=Not Started qty=10.0
+[PASS] E3 Material requirements: {'POC-MFG-WOOD-144819': 20.0, 'POC-MFG-SCREW-144819': 80.0}
+[PASS] E4 Materials transferred to WIP: MAT-STE-2026-00061; WO transferred=10.0; WIP wood=20.0 screws=80.0
+[PASS] E5 Manufacture entry: consumption + finished goods: MAT-STE-2026-00062; consumed={'POC-MFG-WOOD-144819': 20.0, 'POC-MFG-SCREW-144819': 80.0}; produced=10.0; WO produced=10.0 status=Completed
+[PASS] E6 Finished goods and raw material quantities reconcile: {'chair FG': 10.0, 'wood Stores': 80.0, 'screw Stores': 920.0, 'wood WIP': 0.0, 'screw WIP': 0.0}
+[PASS] E7 Manufacturing costing: FG rate=15.0 value=150.0; entry outgoing=120.0 incoming=150.0
+[PASS] E8 Material consumption traceable: [('MAT-STE-2026-00060', 'Stores - TAM', 100.0), ('MAT-STE-2026-00061', 'Stores - TAM', -20.0), ('MAT-STE-2026-00061', 'Work In Progress - TAM', 20.0), ('MAT-STE-2026-00062', 'Work In Progress - TAM', -20.0)]; manufacture entry work_order=MFG-WO-2026-00013
+[PASS] E9 Manufacturing reflected in accounting: manufacture GL {'Stock In Hand - TAM': 30.0, 'Expenses Included In Valuation - TAM': -30.0} (debit=30.0 credit=30.0, 2 rows); stock value all warehouses=19920.0; Stock In Hand GL=19920.0
+
+manufacturing: 9/9 passed -> /home/user/mymark-erp-poc/MyResoPlan/poc/evidence/manufacturing/results.json
+
+===== test_hr
+[PASS] B1 Employee creation via API (HR Manager key): HR-EMP-00056, HR-EMP-00057, HR-EMP-00058 status=Active
+[PASS] B2a Lifecycle: promotion updates employee: HR-EMP-PRO-2026-00007 docstatus=1; designation now Manager
+[PASS] B2b Lifecycle: separation: HR-EMP-00058 status=Left relieving_date=2026-12-19
+[PASS] B3 Leave allocation, application and balance: HR-LAL-2026-00007; HR-LAP-2026-00007 days=2.0 status=Approved; balance=8.0
+[PASS] B4 Attendance: HR-ATT-2026-00039 Present; duplicate -> DuplicateAttendanceError; on-leave records=[('2026-12-21', 'Casual Leave'), ('2026-12-22', 'Casual Leave')]
+[FAIL] B5a Payroll calculation (synthetic): None: earnings={} gross=None deduction=None net=None payment_days=None/None
+[FAIL] B5b Payroll accounting: ERROR 'NoneType' object is not subscriptable
+[PASS] B6a Employee can read own record: read HR-EMP-00056
+[PASS] B6b Employee cannot read another employee: HTTP 403 PermissionError
+[FAIL] B6c Employee sees only own salary slips: 0 visible: []
+[FAIL] B6 Employee permissions: ERROR 'NoneType' object is not subscriptable
+[PASS] B7 HR records via API (HR Manager key): [('HR-EMP-00056', 'Manager', 'Active'), ('HR-EMP-00057', 'Analyst', 'Active'), ('HR-EMP-00058', 'Associate', 'Left')]
+
+hr: 8/12 passed -> /home/user/mymark-erp-poc/MyResoPlan/poc/evidence/hr/results.json

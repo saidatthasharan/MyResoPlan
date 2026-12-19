@@ -2,7 +2,7 @@
   {
     "scenario": "X1 Education: student + program enrollment",
     "expected": "Student created and enrolled (submitted)",
-    "actual": "EDU-STU-2026-00005; EDU-ENR-2026-00005 docstatus=1",
+    "actual": "EDU-STU-2026-00014; EDU-ENR-2026-00012 docstatus=1",
     "status": "PASS",
     "evidence": ""
   },
@@ -16,28 +16,28 @@
   {
     "scenario": "X3 Education: student attendance (via student group)",
     "expected": "Attendance submitted",
-    "actual": "EDU-ATT-2026-00003 status=Present",
+    "actual": "EDU-ATT-2026-00004 status=Present",
     "status": "PASS",
     "evidence": ""
   },
   {
     "scenario": "X4 Hospitality: hotel reservation priced",
     "expected": "2 nights x 100 = 200",
-    "actual": "HTL-RES-2026-00012 net_total=200.0",
+    "actual": "HTL-RES-2026-00015 net_total=200.0",
     "status": "PASS",
     "evidence": ""
   },
   {
     "scenario": "X5 Hospitality: overbooking prevented",
     "expected": "2 rooms: 2 submitted bookings accepted, 3rd refused for the same dates",
-    "actual": "HTL-RES-2026-00013 ok; 3rd -> hospitality.hotels.doctype.hotel_room_reservation.hotel_room_reservation.HotelRoomUnavailableError: Hotel Rooms of type POC-ROOM-STD are unavailable on 01-10-20",
+    "actual": "HTL-RES-2026-00016 ok; 3rd -> hospitality.hotels.doctype.hotel_room_reservation.hotel_room_reservation.HotelRoomUnavailableError: Hotel Rooms of type POC-ROOM-STD are unavailable on 01-06-20",
     "status": "PASS",
     "evidence": ""
   },
   {
     "scenario": "X6 Hospitality: table + reservation",
     "expected": "Restaurant table and reservation created",
-    "actual": "table=POC-Bistro-01; RES-RES-2026-00004",
+    "actual": "table=POC-Bistro-01; RES-RES-2026-00005",
     "status": "PASS",
     "evidence": ""
   },

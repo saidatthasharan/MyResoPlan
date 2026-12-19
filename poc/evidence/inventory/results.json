@@ -2,7 +2,7 @@
   {
     "scenario": "D1 Stock item created via API",
     "expected": "Stock item with FIFO valuation",
-    "actual": "POC-RM-STEEL-091548 is_stock_item=1 valuation=FIFO",
+    "actual": "POC-RM-STEEL-145402 is_stock_item=1 valuation=FIFO",
     "status": "PASS",
     "evidence": ""
   },
@@ -16,21 +16,21 @@
   {
     "scenario": "D3 Stock receipts (by Stock User API key)",
     "expected": "Receipts 100@10 (1,000) and 50@12 (600) submitted",
-    "actual": "MAT-STE-2026-00033 value=1000.0; MAT-STE-2026-00034 value=600.0",
+    "actual": "MAT-STE-2026-00063 value=1000.0; MAT-STE-2026-00064 value=600.0",
     "status": "PASS",
     "evidence": ""
   },
   {
     "scenario": "D4 Stock issue valued FIFO",
     "expected": "Issue 120 costs 1,240 (100@10 + 20@12)",
-    "actual": "MAT-STE-2026-00035 outgoing value=1240.0",
+    "actual": "MAT-STE-2026-00065 outgoing value=1240.0",
     "status": "PASS",
     "evidence": ""
   },
   {
     "scenario": "D5 Stock transfer between warehouses",
     "expected": "Transfer 10 Main -> Stores at 12 (value 120)",
-    "actual": "MAT-STE-2026-00036 value=120.0",
+    "actual": "MAT-STE-2026-00066 value=120.0",
     "status": "PASS",
     "evidence": ""
   },
