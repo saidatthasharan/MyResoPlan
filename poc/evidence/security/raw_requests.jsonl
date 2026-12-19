@@ -1,0 +1,33 @@
+{"test": "T1", "detail": {"status": 401, "body": "{\"exception\":\"frappe.exceptions.AuthenticationError\",\"exc_type\":\"AuthenticationError\",\"exc\":\"[\\\"Traceback (most recent call last):\\\\n  File \\\\\\\"apps/frappe/frappe/app.py\\\\\\\", line 117, in application\\"}}
+{"test": "T2", "detail": {"status": 401, "body": "{\"exception\":\"frappe.exceptions.AuthenticationError\",\"exc_type\":\"AuthenticationError\",\"exc\":\"[\\\"Traceback (most recent call last):\\\\n  File \\\\\\\"apps/frappe/frappe/app.py\\\\\\\", line 117, in application\\"}}
+{"test": "T4", "detail": {"unknown host": [404, false], "traversal header": [500, false], "traversal header 2": [500, false]}}
+{"test": "T5", "detail": {"cross_db_rc": 1, "cross_db_err": "--------------\nSELECT name FROM `<dbB>`.`tabCompany`\n--------------\n\nERROR 1142 (42000) at line 1: SELECT co", "own_db_rows": "Tenant A Manufacturing Ltd"}}
+{"test": "T6", "detail": {"B key on B": 200, "A key on A host": 403, "A key on B host": 401, "no auth on B host": 403}}
+{"test": "T7", "detail": {"keys": 0, "prefix_count": 0, "has_A": false, "has_B": false, "unprefixed_sample": []}}
+{"test": "U6", "detail": {"fails": [401, 401, 401, 401, 401, 401, 401, 401, 401, 401, 401], "after": 500, "body": "{\"exception\":\"frappe.exceptions.SecurityException: Your account has been locked and will resume after 60 seconds\",\"exc_type\":\"SecurityException\",\"exc\":\"[\\\"Traceback (most recent call last):\\\\n  File \\"}}
+{"test": "S3", "detail": {"guest_whitelisted_count": 76}}
+{"test": "T1", "detail": {"status": 401, "body": "{\"exception\":\"frappe.exceptions.AuthenticationError\",\"exc_type\":\"AuthenticationError\",\"exc\":\"[\\\"Traceback (most recent call last):\\\\n  File \\\\\\\"apps/frappe/frappe/app.py\\\\\\\", line 117, in application\\"}}
+{"test": "T2", "detail": {"status": 401, "body": "{\"exception\":\"frappe.exceptions.AuthenticationError\",\"exc_type\":\"AuthenticationError\",\"exc\":\"[\\\"Traceback (most recent call last):\\\\n  File \\\\\\\"apps/frappe/frappe/app.py\\\\\\\", line 117, in application\\"}}
+{"test": "T4", "detail": {"unknown host": [404, false], "traversal header": [500, false], "traversal header 2": [500, false]}}
+{"test": "T5", "detail": {"cross_db_rc": 1, "cross_db_err": "--------------\nSELECT name FROM `<dbB>`.`tabCompany`\n--------------\n\nERROR 1142 (42000) at line 1: SELECT co", "own_db_rows": "Tenant A Manufacturing Ltd"}}
+{"test": "T6", "detail": {"B key on B": 200, "A key on A host": 403, "A key on B host": 401, "no auth on B host": 403}}
+{"test": "T7", "detail": {"keys": 2196, "prefix_count": 4, "has_A": true, "has_B": true, "unprefixed_sample": ["Type", "Action", "Flow", "Menu", "Item", "Settings::System", "Settings", "Rule", "Invoice", "Entry"]}}
+{"test": "U6", "detail": {"fails": [401, 401, 401, 401, 401, 401, 401, 401, 401, 401, 401], "after": 500, "body": "{\"exception\":\"frappe.exceptions.SecurityException: Your account has been locked and will resume after 60 seconds\",\"exc_type\":\"SecurityException\",\"exc\":\"[\\\"Traceback (most recent call last):\\\\n  File \\"}}
+{"test": "S3", "detail": {"guest_whitelisted_count": 76}}
+{"test": "T1", "detail": {"status": 401, "body": "{\"exception\":\"frappe.exceptions.AuthenticationError\",\"exc_type\":\"AuthenticationError\",\"exc\":\"[\\\"Traceback (most recent call last):\\\\n  File \\\\\\\"apps/frappe/frappe/app.py\\\\\\\", line 117, in application\\"}}
+{"test": "T2", "detail": {"status": 401, "body": "{\"exception\":\"frappe.exceptions.AuthenticationError\",\"exc_type\":\"AuthenticationError\",\"exc\":\"[\\\"Traceback (most recent call last):\\\\n  File \\\\\\\"apps/frappe/frappe/app.py\\\\\\\", line 117, in application\\"}}
+{"test": "T4", "detail": {"unknown host": [404, false], "traversal header": [500, false], "traversal header 2": [500, false]}}
+{"test": "T5", "detail": {"cross_db_rc": 1, "cross_db_err": "--------------\nSELECT name FROM `<dbB>`.`tabCompany`\n--------------\n\nERROR 1142 (42000) at line 1: SELECT co", "own_db_rows": "Tenant A Manufacturing Ltd"}}
+{"test": "T6", "detail": {"B key on B": 200, "A key on A host": 403, "A key on B host": 401, "no auth on B host": 403}}
+{"test": "T7", "detail": {"keys": 1138, "prefix_count": 4, "has_A": true, "has_B": true, "unprefixed_sample": ["assets_json"]}}
+{"test": "U6", "detail": {"fails": [500, 500, 500, 500, 500, 500, 500, 500, 500, 500, 500], "after": 500, "body": "{\"exception\":\"frappe.exceptions.SecurityException: Your account has been locked and will resume after 60 seconds\",\"exc_type\":\"SecurityException\",\"exc\":\"[\\\"Traceback (most recent call last):\\\\n  File \\"}}
+{"test": "S3", "detail": {"guest_whitelisted_count": 76}}
+{"test": "T1", "detail": {"status": 401, "body": "{\"exception\":\"frappe.exceptions.AuthenticationError\",\"exc_type\":\"AuthenticationError\",\"exc\":\"[\\\"Traceback (most recent call last):\\\\n  File \\\\\\\"apps/frappe/frappe/app.py\\\\\\\", line 117, in application\\"}}
+{"test": "T2", "detail": {"status": 401, "body": "{\"exception\":\"frappe.exceptions.AuthenticationError\",\"exc_type\":\"AuthenticationError\",\"exc\":\"[\\\"Traceback (most recent call last):\\\\n  File \\\\\\\"apps/frappe/frappe/app.py\\\\\\\", line 117, in application\\"}}
+{"test": "T4", "detail": {"unknown host": [404, false], "traversal header": [500, false], "traversal header 2": [500, false]}}
+{"test": "T5", "detail": {"cross_db_rc": 1, "cross_db_err": "--------------\nSELECT name FROM `<dbB>`.`tabCompany`\n--------------\n\nERROR 1142 (42000) at line 1: SELECT co", "own_db_rows": "Tenant A Manufacturing Ltd"}}
+{"test": "T6", "detail": {"B key on B": 200, "A key on A host": 403, "A key on B host": 401, "no auth on B host": 403}}
+{"test": "T7", "detail": {"keys": 1139, "prefix_count": 4, "has_A": true, "has_B": true, "unprefixed_sample": ["assets_json"]}}
+{"test": "U6", "detail": {"fails": [401, 401, 401, 401, 401, 401, 401, 401, 401, 401, 401], "after": 500, "body": "{\"exception\":\"frappe.exceptions.SecurityException: Your account has been locked and will resume after 60 seconds\",\"exc_type\":\"SecurityException\",\"exc\":\"[\\\"Traceback (most recent call last):\\\\n  File \\"}}
+{"test": "U7", "detail": {"status": 500, "body": "{\"exception\":\"frappe.exceptions.SecurityException: Your account has been locked and will resume after 60 seconds\",\"exc_type\":\"SecurityException\",\"exc\":\"[\\\"Traceback (most recent call last):\\\\n  File \\"}}
+{"test": "S3", "detail": {"guest_whitelisted_count": 76}}

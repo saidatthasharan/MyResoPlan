@@ -1,0 +1,7 @@
+Server: gunicorn
+Set-Cookie: sid=<redacted>; Expires=Sat, 26 Dec 2026 10:55:55 GMT; Max-Age=612000; HttpOnly; Path=/; SameSite=Lax
+Set-Cookie: system_user=<redacted>; Path=/; SameSite=Lax
+Set-Cookie: full_name=<redacted>; Path=/; SameSite=Lax
+Set-Cookie: user_id=<redacted>; Path=/; SameSite=Lax
+Set-Cookie: user_lang=en; Path=/; SameSite=Lax
+no CORS headers for foreign origin

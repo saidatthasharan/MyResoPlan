@@ -1,0 +1,68 @@
+{
+ "backup": {
+  "command": "bench --site tenant-a.localhost backup --with-files",
+  "duration_s": 1.75,
+  "db_size": "1.3MiB",
+  "files_written": [
+   "database.sql.gz",
+   "files.tar",
+   "private-files.tar",
+   "site_config_backup.json"
+  ],
+  "file_mode": "0664 (world-readable) in sites/tenant-a.localhost/private/backups",
+  "site_config_backup_contains_keys": [
+   "db_name",
+   "db_password",
+   "db_type",
+   "db_user",
+   "encryption_key",
+   "flow_server_secret",
+   "installed_apps"
+  ],
+  "encrypted_by_default": false
+ },
+ "restore": {
+  "target": "restore-test.localhost (throwaway site)",
+  "new_site_s": 63,
+  "restore_s": 5,
+  "rc": 0,
+  "source_counts": [
+   "gl_entries\t86\t330470.00\t330470.00",
+   "sales_invoices_submitted\t3\t30000.00\t",
+   "purchase_orders\t4\t\t",
+   "stock_ledger\t51\t7150.00\t",
+   "work_orders\t3\t\t",
+   "employees\t12\t\t",
+   "salary_slips\t2\t99600.00\t",
+   "files_private\t1\t\t",
+   "users\t17\t\t"
+  ],
+  "restored_counts": [
+   "gl_entries\t86\t330470.00\t330470.00",
+   "sales_invoices_submitted\t3\t30000.00\t",
+   "purchase_orders\t4\t\t",
+   "stock_ledger\t51\t7150.00\t",
+   "work_orders\t3\t\t",
+   "employees\t12\t\t",
+   "salary_slips\t2\t99600.00\t",
+   "files_private\t1\t\t",
+   "users\t17\t\t"
+  ],
+  "identical": true,
+  "private_file_sha256_match": true,
+  "sha256": "b8e3948bf781c8449f5d50568308613ebd54c06d5988e9159329d191e0e247fe",
+  "admin_password_login_on_restored_site": 200,
+  "source_api_key_on_restored_site": 401,
+  "encryption_key_same_as_source": false,
+  "note": "Restored site gets its own encryption_key, so encrypted secrets (API secrets, encrypted Password fields) from the source do not decrypt until the source encryption_key from site_config_backup.json is applied."
+ },
+ "encrypted_backup": {
+  "site": "restore-test.localhost",
+  "setting": "System Settings.encrypt_backup=1",
+  "result": "PGP symmetric AES-256 (gpg)",
+  "observations": [
+   "passphrase is backup_encryption_key stored in the same site_config.json as the backups' host",
+   "passphrase passed to gpg on the command line (frappe/utils/backups.py:264; read from source, not observed live) so it is visible in the process list while gpg runs"
+  ]
+ }
+}

@@ -1,0 +1,709 @@
+{
+ "tool": "yarn audit (yarn 1.x) --groups dependencies",
+ "app": "frappe v16.67.1",
+ "unique_advisories": 66,
+ "by_severity": {
+  "moderate": 28,
+  "low": 2,
+  "high": 34,
+  "critical": 2
+ },
+ "advisories": [
+  {
+   "module": "shell-quote",
+   "id": "GHSA-w7jw-789q-3m8p",
+   "severity": "critical",
+   "title": "shell-quote quote() does not escape newlines in object .op values",
+   "patched": ">=1.8.4",
+   "via": [
+    "launch-editor"
+   ]
+  },
+  {
+   "module": "loader-utils",
+   "id": "GHSA-76p3-8jx3-jpfq",
+   "severity": "critical",
+   "title": "Prototype pollution in webpack loader-utils",
+   "patched": ">=1.4.1",
+   "via": [
+    "@vue/component-compiler"
+   ]
+  },
+  {
+   "module": "brace-expansion",
+   "id": "GHSA-3jxr-9vmj-r5cp",
+   "severity": "high",
+   "title": "brace-expansion: DoS via exponential-time expansion of consecutive non-expanding {} groups",
+   "patched": ">=1.1.16",
+   "via": [
+    "@frappe/esbuild-plugin-postcss2"
+   ]
+  },
+  {
+   "module": "brace-expansion",
+   "id": "GHSA-mh99-v99m-4gvg",
+   "severity": "high",
+   "title": "brace-expansion: DoS via unbounded expansion length causing an out-of-memory process crash",
+   "patched": ">=1.1.17",
+   "via": [
+    "@frappe/esbuild-plugin-postcss2"
+   ]
+  },
+  {
+   "module": "brace-expansion",
+   "id": "GHSA-rgw5-rvv9-x895",
+   "severity": "high",
+   "title": "brace-expansion: DoS via unbounded intermediate arrays, bypassing the CVE-2026-14257 mitigation",
+   "patched": ">=1.1.18",
+   "via": [
+    "@frappe/esbuild-plugin-postcss2"
+   ]
+  },
+  {
+   "module": "brace-expansion",
+   "id": "GHSA-qhr7-859c-m2p7",
+   "severity": "high",
+   "title": "brace-expansion: DoS via uncontrolled recursion on nested brace groups causing stack exhaustion",
+   "patched": ">=1.1.20",
+   "via": [
+    "@frappe/esbuild-plugin-postcss2"
+   ]
+  },
+  {
+   "module": "brace-expansion",
+   "id": "GHSA-6j4f-fj2g-mc7p",
+   "severity": "high",
+   "title": "brace-expansion: DoS via uncontrolled recursion in parseCommaParts causing stack exhaustion",
+   "patched": ">=1.1.19",
+   "via": [
+    "@frappe/esbuild-plugin-postcss2"
+   ]
+  },
+  {
+   "module": "svgo",
+   "id": "GHSA-xpqw-6gx7-v673",
+   "severity": "high",
+   "title": "SVGO DoS through entity expansion in DOCTYPE (Billion Laughs)",
+   "patched": ">=2.8.1",
+   "via": [
+    "cssnano"
+   ]
+  },
+  {
+   "module": "svgo",
+   "id": "GHSA-2p49-hgcm-8545",
+   "severity": "high",
+   "title": "SVGO removeScripts plugin leaves some executable scripts intact",
+   "patched": ">=2.8.3",
+   "via": [
+    "cssnano"
+   ]
+  },
+  {
+   "module": "svgo",
+   "id": "GHSA-w27v-7q3p-w38r",
+   "severity": "high",
+   "title": "SVGO: removeScripts allows executable links through namespace and control-character bypasses",
+   "patched": ">=2.8.4",
+   "via": [
+    "cssnano"
+   ]
+  },
+  {
+   "module": "picomatch",
+   "id": "GHSA-c2c7-rcm5-vvqj",
+   "severity": "high",
+   "title": "Picomatch has a ReDoS vulnerability via extglob quantifiers",
+   "patched": ">=2.3.2",
+   "via": [
+    "@frappe/esbuild-plugin-postcss2",
+    "fast-glob",
+    "sass"
+   ]
+  },
+  {
+   "module": "lodash-es",
+   "id": "GHSA-r5fr-rjxr-66jc",
+   "severity": "high",
+   "title": "lodash vulnerable to Code Injection via `_.template` imports key names",
+   "patched": ">=4.18.0",
+   "via": [
+    "quill"
+   ]
+  },
+  {
+   "module": "lodash",
+   "id": "GHSA-r5fr-rjxr-66jc",
+   "severity": "high",
+   "title": "lodash vulnerable to Code Injection via `_.template` imports key names",
+   "patched": ">=4.18.0",
+   "via": [
+    "frappe-datatable"
+   ]
+  },
+  {
+   "module": "postcss",
+   "id": "GHSA-6g55-p6wh-862q",
+   "severity": "high",
+   "title": "PostCSS: Arbitrary file read and information disclosure via attacker-controlled sourceMappingURL in CSS comments",
+   "patched": ">=8.5.12",
+   "via": [
+    "@vue/component-compiler",
+    "esbuild-plugin-vue3",
+    "postcss",
+    "rtlcss"
+   ]
+  },
+  {
+   "module": "postcss",
+   "id": "GHSA-r28c-9q8g-f849",
+   "severity": "high",
+   "title": "PostCSS: Path Traversal in Previous Source Map Auto-Loading (sourceMappingURL) leads to Arbitrary .map File Disclosure",
+   "patched": ">=8.5.18",
+   "via": [
+    "@vue/component-compiler",
+    "esbuild-plugin-vue3",
+    "postcss",
+    "rtlcss"
+   ]
+  },
+  {
+   "module": "immutable",
+   "id": "GHSA-wf6x-7x77-mvgw",
+   "severity": "high",
+   "title": "Immutable is vulnerable to Prototype Pollution",
+   "patched": ">=4.3.8",
+   "via": [
+    "@frappe/esbuild-plugin-postcss2",
+    "sass"
+   ]
+  },
+  {
+   "module": "immutable",
+   "id": "GHSA-xvcm-6775-5m9r",
+   "severity": "high",
+   "title": "Immutable: Hash-collision algorithmic complexity denial of service in Immutable.Map/Set",
+   "patched": ">=4.3.9",
+   "via": [
+    "@frappe/esbuild-plugin-postcss2",
+    "sass"
+   ]
+  },
+  {
+   "module": "immutable",
+   "id": "GHSA-v56q-mh7h-f735",
+   "severity": "high",
+   "title": "Immutable.js `List` 32-bit trie overflow \u2192 unrecoverable DoS",
+   "patched": ">=4.3.9",
+   "via": [
+    "@frappe/esbuild-plugin-postcss2",
+    "sass"
+   ]
+  },
+  {
+   "module": "ws",
+   "id": "GHSA-3h5v-q93c-6h6q",
+   "severity": "high",
+   "title": "ws affected by a DoS when handling a request with many HTTP headers",
+   "patched": ">=8.17.1",
+   "via": [
+    "socket.io"
+   ]
+  },
+  {
+   "module": "ws",
+   "id": "GHSA-96hv-2xvq-fx4p",
+   "severity": "high",
+   "title": "ws: Memory exhaustion DoS from tiny fragments and data chunks",
+   "patched": ">=8.21.0",
+   "via": [
+    "socket.io"
+   ]
+  },
+  {
+   "module": "ws",
+   "id": "GHSA-37g9-w4hg-h9qr",
+   "severity": "high",
+   "title": "ws: Memory exhaustion DoS via unbounded automatic pong responses",
+   "patched": ">=8.23.0",
+   "via": [
+    "socket.io",
+    "socket.io-client"
+   ]
+  },
+  {
+   "module": "launch-editor",
+   "id": "GHSA-c27g-q93r-2cwf",
+   "severity": "high",
+   "title": "launch-editor vulnerable to command injection via the crafted request on Windows",
+   "patched": ">=2.9.0",
+   "via": [
+    "launch-editor"
+   ]
+  },
+  {
+   "module": "launch-editor",
+   "id": "GHSA-587h-7wmj-h5pm",
+   "severity": "high",
+   "title": "launch-editor: `fs.existsSync()` existence check can be bypassed on Windows",
+   "patched": ">=2.14.2",
+   "via": [
+    "launch-editor"
+   ]
+  },
+  {
+   "module": "shell-quote",
+   "id": "GHSA-395f-4hp3-45gv",
+   "severity": "high",
+   "title": "shell-quote: Quadratic-complexity Denial of Service in `parse()` (CWE-407)",
+   "patched": ">=1.9.0",
+   "via": [
+    "launch-editor"
+   ]
+  },
+  {
+   "module": "tmp",
+   "id": "GHSA-ph9p-34f9-6g65",
+   "severity": "high",
+   "title": "tmp has Path Traversal via unsanitized prefix/postfix that enables directory escape",
+   "patched": ">=0.2.6",
+   "via": [
+    "@frappe/esbuild-plugin-postcss2"
+   ]
+  },
+  {
+   "module": "nanoid",
+   "id": "GHSA-28wg-ghj8-5hjv",
+   "severity": "high",
+   "title": "nanoid: non-secure generators can loop indefinitely with negative size",
+   "patched": ">=3.3.16",
+   "via": [
+    "esbuild-plugin-vue3",
+    "postcss",
+    "rtlcss"
+   ]
+  },
+  {
+   "module": "nanoid",
+   "id": "GHSA-2v37-7h3g-55p8",
+   "severity": "high",
+   "title": "nanoid: custom generators can loop indefinitely when size is zero",
+   "patched": ">=3.3.18",
+   "via": [
+    "esbuild-plugin-vue3",
+    "postcss",
+    "rtlcss"
+   ]
+  },
+  {
+   "module": "nanoid",
+   "id": "GHSA-xwg4-73v4-xw9w",
+   "severity": "high",
+   "title": "nanoid: Integer Overflow or Wraparound",
+   "patched": ">=3.3.12",
+   "via": [
+    "esbuild-plugin-vue3",
+    "postcss",
+    "rtlcss"
+   ]
+  },
+  {
+   "module": "browserslist",
+   "id": "GHSA-c83g-rgw3-j3cx",
+   "severity": "high",
+   "title": "Browserslist: Unbounded memory growth (no cache eviction) via distinct query results, leading to eventual OOM",
+   "patched": ">=4.28.7",
+   "via": [
+    "@frappe/esbuild-plugin-postcss2",
+    "autoprefixer",
+    "cssnano"
+   ]
+  },
+  {
+   "module": "browserslist",
+   "id": "GHSA-73wf-gq98-2v4g",
+   "severity": "high",
+   "title": "Browserslist: Uncaught crash / prototype write via untrusted browserslist-stats.json custom stats (normalizeStats)",
+   "patched": ">=4.28.7",
+   "via": [
+    "@frappe/esbuild-plugin-postcss2",
+    "autoprefixer",
+    "cssnano"
+   ]
+  },
+  {
+   "module": "source-map-js",
+   "id": "GHSA-68fv-2mgg-jv7q",
+   "severity": "high",
+   "title": "source-map-js allows event-loop denial of service through indexed source-map section offsets",
+   "patched": ">=1.2.2",
+   "via": [
+    "@frappe/esbuild-plugin-postcss2",
+    "esbuild-plugin-vue3",
+    "sass"
+   ]
+  },
+  {
+   "module": "json5",
+   "id": "GHSA-9c47-m6qq-7p4h",
+   "severity": "high",
+   "title": "Prototype Pollution in JSON5 via Parse Method",
+   "patched": ">=1.0.2",
+   "via": [
+    "@vue/component-compiler"
+   ]
+  },
+  {
+   "module": "minimatch",
+   "id": "GHSA-3ppc-4f35-3m26",
+   "severity": "high",
+   "title": "minimatch has a ReDoS via repeated wildcards with non-matching literal in pattern",
+   "patched": ">=3.1.3",
+   "via": [
+    "@frappe/esbuild-plugin-postcss2"
+   ]
+  },
+  {
+   "module": "minimatch",
+   "id": "GHSA-7r86-cg39-jmmj",
+   "severity": "high",
+   "title": "minimatch has ReDoS: matchOne() combinatorial backtracking via multiple non-adjacent GLOBSTAR segments",
+   "patched": ">=3.1.3",
+   "via": [
+    "@frappe/esbuild-plugin-postcss2"
+   ]
+  },
+  {
+   "module": "minimatch",
+   "id": "GHSA-23c5-xmqv-rm74",
+   "severity": "high",
+   "title": "minimatch ReDoS: nested *() extglobs generate catastrophically backtracking regular expressions",
+   "patched": ">=3.1.4",
+   "via": [
+    "@frappe/esbuild-plugin-postcss2"
+   ]
+  },
+  {
+   "module": "decode-uri-component",
+   "id": "GHSA-qr28-fpjm-wq7f",
+   "severity": "high",
+   "title": "decode-uri-component vulnerable to denial of service via quadratic replacement of percent-encoded runs",
+   "patched": ">=0.5.1",
+   "via": [
+    "@vue/component-compiler"
+   ]
+  },
+  {
+   "module": "esbuild",
+   "id": "GHSA-67mh-4wv8-2f99",
+   "severity": "moderate",
+   "title": "esbuild enables any website to send any requests to the development server and read the response",
+   "patched": ">=0.25.0",
+   "via": [
+    "esbuild",
+    "esbuild-plugin-vue3"
+   ]
+  },
+  {
+   "module": "css-what",
+   "id": "GHSA-4x64-245j-54h4",
+   "severity": "moderate",
+   "title": "css-what accepts and re-emits raw CSS structural delimiters in selectors (scope-escape / CSS injection in consumers)",
+   "patched": ">=8.1.0",
+   "via": [
+    "cssnano"
+   ]
+  },
+  {
+   "module": "css-what",
+   "id": "GHSA-2xp8-p559-r942",
+   "severity": "moderate",
+   "title": "css-what: Deeply nested selectors overflow the parser call stack",
+   "patched": ">=8.1.0",
+   "via": [
+    "cssnano"
+   ]
+  },
+  {
+   "module": "css-what",
+   "id": "GHSA-9j36-46c5-8qff",
+   "severity": "moderate",
+   "title": "css-what: Serializing deeply nested selector ASTs exhausts the call stack",
+   "patched": ">=8.1.0",
+   "via": [
+    "cssnano"
+   ]
+  },
+  {
+   "module": "brace-expansion",
+   "id": "GHSA-f886-m6hf-6m8v",
+   "severity": "moderate",
+   "title": "brace-expansion: Zero-step sequence causes process hang and memory exhaustion",
+   "patched": ">=1.1.13",
+   "via": [
+    "@frappe/esbuild-plugin-postcss2"
+   ]
+  },
+  {
+   "module": "brace-expansion",
+   "id": "GHSA-q2hr-2g5m-vwhr",
+   "severity": "moderate",
+   "title": "brace-expansion: Quadratic-time expansion of the `{a},b}` rewrite causes CPU denial of service",
+   "patched": ">=1.1.21",
+   "via": [
+    "@frappe/esbuild-plugin-postcss2"
+   ]
+  },
+  {
+   "module": "svgo",
+   "id": "GHSA-4vpr-x523-8j87",
+   "severity": "moderate",
+   "title": "SVGO: removeScripts incompletely sanitizes executable HTML in SVG foreignObject elements",
+   "patched": ">=2.8.4",
+   "via": [
+    "cssnano"
+   ]
+  },
+  {
+   "module": "picomatch",
+   "id": "GHSA-3v7f-55p6-f55p",
+   "severity": "moderate",
+   "title": "Picomatch: Method Injection in POSIX Character Classes causes incorrect Glob Matching",
+   "patched": ">=2.3.2",
+   "via": [
+    "@frappe/esbuild-plugin-postcss2",
+    "fast-glob",
+    "sass"
+   ]
+  },
+  {
+   "module": "yaml",
+   "id": "GHSA-48c2-rrv3-qjmp",
+   "severity": "moderate",
+   "title": "yaml is vulnerable to Stack Overflow via deeply nested YAML collections",
+   "patched": ">=1.10.3",
+   "via": [
+    "cssnano"
+   ]
+  },
+  {
+   "module": "lodash-es",
+   "id": "GHSA-xxjr-mmjv-4gpg",
+   "severity": "moderate",
+   "title": "Lodash has Prototype Pollution Vulnerability in `_.unset`, `_.omit`, and `_.pullAt` functions",
+   "patched": ">=4.17.23",
+   "via": [
+    "quill"
+   ]
+  },
+  {
+   "module": "lodash",
+   "id": "GHSA-xxjr-mmjv-4gpg",
+   "severity": "moderate",
+   "title": "Lodash has Prototype Pollution Vulnerability in `_.unset`, `_.omit`, and `_.pullAt` functions",
+   "patched": ">=4.17.23",
+   "via": [
+    "frappe-datatable"
+   ]
+  },
+  {
+   "module": "postcss",
+   "id": "GHSA-qx2v-qp2m-jg93",
+   "severity": "moderate",
+   "title": "PostCSS has XSS via Unescaped </style> in its CSS Stringify Output",
+   "patched": ">=8.5.10",
+   "via": [
+    "@vue/component-compiler",
+    "esbuild-plugin-vue3",
+    "postcss",
+    "rtlcss"
+   ]
+  },
+  {
+   "module": "postcss",
+   "id": "GHSA-fxqj-rqcc-2cmp",
+   "severity": "moderate",
+   "title": "PostCSS: incomplete fix of GHSA-6g55-p6wh-862q \u2014 attacker-controlled sourceMappingURL reads arbitrary .map files when `from` is unset",
+   "patched": ">=8.5.23",
+   "via": [
+    "@vue/component-compiler",
+    "esbuild-plugin-vue3",
+    "postcss",
+    "rtlcss"
+   ]
+  },
+  {
+   "module": "ws",
+   "id": "GHSA-58qx-3vcg-4xpx",
+   "severity": "moderate",
+   "title": "ws: Uninitialized memory disclosure",
+   "patched": ">=8.20.1",
+   "via": [
+    "socket.io"
+   ]
+  },
+  {
+   "module": "launch-editor",
+   "id": "GHSA-v6wh-96g9-6wx3",
+   "severity": "moderate",
+   "title": "launch-editor: NTLMv2 hash disclosure via UNC path handling on Windows",
+   "patched": ">=2.14.1",
+   "via": [
+    "launch-editor"
+   ]
+  },
+  {
+   "module": "launch-editor",
+   "id": "GHSA-698v-4r3x-3vcv",
+   "severity": "moderate",
+   "title": "launch-editor: escapeCmdArgs() omits % escaping on Windows",
+   "patched": ">=2.14.2",
+   "via": [
+    "launch-editor"
+   ]
+  },
+  {
+   "module": "launch-editor",
+   "id": "GHSA-r825-w8mm-5pxw",
+   "severity": "moderate",
+   "title": "launch-editor: Editor CLI flag misinterpretation causing arbitrary command execution for some editors",
+   "patched": ">=2.14.2",
+   "via": [
+    "launch-editor"
+   ]
+  },
+  {
+   "module": "colord",
+   "id": "GHSA-2wm5-q62r-hmrv",
+   "severity": "moderate",
+   "title": "Colord: Slow rejection of oversized malformed color strings",
+   "patched": ">=2.9.4",
+   "via": [
+    "cssnano"
+   ]
+  },
+  {
+   "module": "postcss-selector-parser",
+   "id": "GHSA-rj75-hqrm-r3gf",
+   "severity": "moderate",
+   "title": "PostCSS: Quadratic complexity in flat selector parsing allows CPU exhaustion",
+   "patched": ">=6.1.5",
+   "via": [
+    "@frappe/esbuild-plugin-postcss2",
+    "@vue/component-compiler",
+    "cssnano"
+   ]
+  },
+  {
+   "module": "semver",
+   "id": "GHSA-rfgr-cjwv-66j6",
+   "severity": "moderate",
+   "title": "node-semver has Regular Expression Denial of Service (ReDoS) in range parsing",
+   "patched": ">=6.3.2",
+   "via": [
+    "@frappe/esbuild-plugin-postcss2",
+    "@vue/component-compiler"
+   ]
+  },
+  {
+   "module": "postcss",
+   "id": "GHSA-566m-qj78-rww5",
+   "severity": "moderate",
+   "title": "Regular Expression Denial of Service in postcss",
+   "patched": ">=7.0.36",
+   "via": [
+    "@vue/component-compiler"
+   ]
+  },
+  {
+   "module": "postcss",
+   "id": "GHSA-7fh5-64p2-3v2j",
+   "severity": "moderate",
+   "title": "PostCSS line return parsing error",
+   "patched": ">=8.4.31",
+   "via": [
+    "@vue/component-compiler"
+   ]
+  },
+  {
+   "module": "quill",
+   "id": "GHSA-4943-9vgg-gr5r",
+   "severity": "moderate",
+   "title": "Cross-site Scripting in quill",
+   "patched": "<0.0.0",
+   "via": [
+    "frappe-quill-image-resize"
+   ]
+  },
+  {
+   "module": "showdown",
+   "id": "GHSA-rmmh-p597-ppvv",
+   "severity": "moderate",
+   "title": "Showdown vulnerable to Regular Expression Denial of Service (ReDoS) in link/anchor parsing",
+   "patched": "<0.0.0",
+   "via": [
+    "showdown"
+   ]
+  },
+  {
+   "module": "showdown",
+   "id": "GHSA-cr32-g25g-vxjj",
+   "severity": "moderate",
+   "title": "showdown metadata title handling allows cross-site scripting",
+   "patched": "<0.0.0",
+   "via": [
+    "showdown"
+   ]
+  },
+  {
+   "module": "showdown",
+   "id": "GHSA-22g5-r2x5-97cx",
+   "severity": "moderate",
+   "title": "showdown allows stored cross-site scripting through table header ID injection",
+   "patched": "<0.0.0",
+   "via": [
+    "showdown"
+   ]
+  },
+  {
+   "module": "decode-uri-component",
+   "id": "GHSA-vcc3-ghjq-m6fr",
+   "severity": "moderate",
+   "title": "decode-uri-component: Denial of service via exponential decoding of malformed percent-encoded input",
+   "patched": ">=0.5.0",
+   "via": [
+    "@vue/component-compiler"
+   ]
+  },
+  {
+   "module": "glob",
+   "id": "GHSA-c6wh-w8c3-cv3g",
+   "severity": "moderate",
+   "title": "Glob: Absolute `ignore` pattern silently bypassed when `root`/`cwd` path contains braces",
+   "patched": ">=14.0.6",
+   "via": [
+    "@frappe/esbuild-plugin-postcss2"
+   ]
+  },
+  {
+   "module": "brace-expansion",
+   "id": "GHSA-v6h2-p8h4-qcjw",
+   "severity": "low",
+   "title": "brace-expansion Regular Expression Denial of Service vulnerability",
+   "patched": ">=1.1.12",
+   "via": [
+    "@frappe/esbuild-plugin-postcss2"
+   ]
+  },
+  {
+   "module": "quill",
+   "id": "GHSA-v3m3-f69x-jf25",
+   "severity": "low",
+   "title": "Quill is vulnerable to XSS via HTML export feature",
+   "patched": "<0.0.0",
+   "via": [
+    "quill"
+   ]
+  }
+ ]
+}
