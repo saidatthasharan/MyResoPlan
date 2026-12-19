@@ -1,0 +1,88 @@
+# Phase 7 planning, redone as a critical review (2026-12-19)
+
+Purpose: plan Phase 7 again from scratch, then compare that plan with what was already built (`03`, `04`). This review is planning only: no code was changed.
+
+**CRM repository, re-checked read-only today.** Every branch is unchanged since the audit:
+
+| Branch | Head |
+|---|---|
+| `main` | 803d8de |
+| `feat/workspace-invitations` | 1190022 |
+| `claude/mycure-erp-adapter-integration` | 635d09e (PR #7, open) |
+
+The audit in `02` still holds.
+
+## 1. Facts the plan rests on (from `02`, verified)
+
+- **Stack.** MyCuRe is Express, React, Drizzle and PostgreSQL, with Firebase Auth. It keeps every workspace in one shared database, separated by a `tenant_id` column. ERPNext instead gives each tenant its own site and database. The mapping between the two is therefore one-to-one, CRM workspace ↔ ERP site.
+- **Permissions.** Role-based permissions exist on the feature branches only; `main` has none (findings C-01 and C-02). Any integration has to sit on top of `feat/workspace-invitations`, which is not merged.
+- **Existing integration hooks.** The CRM already has an `integrations` row named `erp_ops` and a table `external_record_mappings`.
+
+## 2. Data ownership (who is the master copy)
+
+| Data | Master | The other side keeps |
+|---|---|---|
+| Accounts, contacts, leads, opportunities, activities | MyCuRe | ERP: a customer record created at the first link |
+| Customers' financial data, sales orders, invoices, payments, stock, items, prices | ERPNext | CRM: the link (ERP ID) and read-only views |
+| The CRM ↔ ERP ID link | MyCuRe (`external_record_mappings`), with a mirror in ERPNext's `mymark_ref` field | — |
+
+## 3. The smallest workable contract (fresh design)
+
+| # | Need | Operation | Must have? |
+|---|---|---|---|
+| C1 | Sell to a CRM account in the ERP | Link an account to an ERP customer, idempotently | Yes |
+| C2 | A won deal becomes an order | Create a sales order from a won opportunity, idempotently | Yes |
+| C3 | Sales staff see what a customer owes | Read open invoices and the amount receivable | Yes |
+| C4 | Pick what to sell | List items | Yes |
+| C5 | The CRM learns about ERP changes | Events (pushed by the ERP, or pulled by the CRM) | No: polling is enough for a first release |
+| C6 | Reports | Run reports asynchronously | No |
+
+**Security rules any version must keep:**
+- The tenant comes from a verified service token and is never taken from the request.
+- The CRM ↔ ERP tenant mapping is set by operators.
+- Each tenant gets its own least-privilege ERP user.
+- Every create needs an idempotency key.
+- Errors returned to callers never contain tracebacks.
+- Every request is audit-logged.
+
+## 4. Comparison with what is built
+
+| Item | Built? | Assessment |
+|---|---|---|
+| C1–C4 | Yes; tested live 6/6, CRM suite 107/107 | Meets the minimum |
+| C5 events (signed push, plus a pull feed) | Yes | **More than the minimum.** Keep it, but treat it as unreliable: events are lost while the CRM is offline (gap G6, seen 5 times). |
+| C6 async reports | Yes, in the adapter only; the CRM does not use it | **More than the minimum.** It is harmless and tested. Leave it out of the CRM contract until it is needed. |
+| Security rules in §3 | Yes | Met |
+
+**Conclusion:** a rebuild is not justified. What is built covers the minimum, and the extra parts are isolated.
+
+## 5. New findings from this review (not in `03` or `04`)
+
+| # | Finding | Risk | Proposed fix | Material change? |
+|---|---|---|---|---|
+| R1 | **Linking always creates a NEW ERP customer.** If an ERP tenant already has that customer, linking creates a duplicate. There is no way to "link to an existing ERP customer". | High, for any tenant that already has ERP data | Add an optional `erpCustomerId` to the link request. The adapter confirms the customer exists in that tenant, then the CRM stores the link. | Yes: new API behaviour |
+| R2 | **One CRM client key reaches every ERP tenant.** The client `mycure` is granted all tenants, with a shared HS256 secret. If that key leaks, every tenant is exposed. | High | Short term: one key per environment, and rotate it. Better: asymmetric keys (the adapter holds only the public key) or mTLS (G4). | Yes: security architecture |
+| R3 | **Currency is not reconciled.** CRM opportunity amounts use the workspace currency (INR by default); ERP orders use the company currency. Nothing compares or converts them. | Medium | Store the ERP total and currency on the link, and show both values. Do not convert. | No |
+| R4 | **Records drift after linking.** Renaming an account in the CRM is not sent to the ERP. | Medium | Send name updates through the adapter, or show "names differ" in the CRM. | Small |
+| R5 | **The integration depends on an unmerged base** (`feat/workspace-invitations`). | Delivery risk | Merge order: D1, then PR #7. | No (owner decision) |
+
+The gaps already recorded also stand: G1 (single instance), G3 (the Accounts User role is too broad), G6 (no durable outbox), and CRM audit findings C-03, C-04 and C-05.
+
+## 6. Plan for the remaining work
+
+| Checkpoint | Work | Acceptance criteria | Size |
+|---|---|---|---|
+| CP0 (owner) | Make both repositories private. Restrict the GCP key. Decide D1 and D5. Approve R1 and R2. | Anonymous API returns 404; decisions recorded | — |
+| CP1 | Fix R1: link to an existing ERP customer | Linking with an `erpCustomerId` that exists in the tenant stores the link and creates nothing. An ID from another tenant returns 404. Tests: adapter and CRM integration, plus one live run. | Small |
+| CP2 | Fix R2, short term: a separate client key per environment, plus documented rotation. Fix G3: a custom read-only "MyMark Adapter" role in ERPNext, made through site configuration. | Old key refused after rotation. Adapter tests 16/16 pass with the narrower role. | Small |
+| CP3 | Fix G6: a durable outbox in the adapter (for example SQLite or Postgres), with retry | Events created while the CRM is down are delivered once it is back (test: stop the receiver, then restart it). | Medium |
+| CP4 | Merge (owner): D1, then PR #7 | CI green on `main` | — |
+| Later | R3, R4, a UI, asymmetric keys | Defined when scheduled | — |
+
+**Testing discipline:** each checkpoint runs only the adapter, CRM and live tests. The full ERPNext regression runs again only if ERPNext site configuration changes (CP2).
+
+## 7. Out of scope
+
+- Phase 8, and connectors to third-party ERP or CRM systems.
+- Production deployment.
+- Distributing anything derived from ERPNext.

@@ -10,7 +10,7 @@ This is a short pointer file. The full detail lives in the documents linked belo
 | Security hardening | Done: security suite 40/40 | `phase-5/hardening.md` |
 | Fit-gap | 73 features assessed: 41 native, 13 extension, 9 custom, 7 external, 1 not validated, 2 not supported | `phase-4/fit-gap.md` |
 | Custom-apps plan | Planning only; nothing built | `custom-apps/plan.md` |
-| 7: Repository security, MyCuRe audit, adapter, integration | Done up to the stop point | `phase-7/05-checkpoint-report.md` |
+| 7: Repository security, MyCuRe audit, adapter, integration | Done up to the stop point; planning redone as a review, with 2 new high-risk findings | `phase-7/05-checkpoint-report.md`, `phase-7/06-plan-review.md` |
 
 **Latest test results**, after the Phase 7 adapter set-up:
 - Domain 60/60, security 40/40, integration 4/4, native 6/6.
