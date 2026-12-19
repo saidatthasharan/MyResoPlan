@@ -6,6 +6,11 @@ Repository: `saidatthasharan/MyResoPlan` (private), branch `main`
 **Status: POC complete up to Phase 6. Work stops here.** Phase 7 (MyCuRe CRM, connectors) has **not** been
 started and waits for explicit authorization.
 
+**Updates after the first version of this report (both authorized by the user, same day):**
+1. Security hardening: `docs/phase-5/hardening.md`.
+2. Testing the 27 "not validated" features (unproven-features phase): `docs/phase-4/fit-gap.md`. The numbers below
+   are the current ones; the first version's numbers are kept where marked.
+
 ---
 
 ## 1. Executive summary
@@ -16,22 +21,26 @@ started and waits for explicit authorization.
   - Signed webhooks and API v2 reads: **4 of 4 passed**.
 - **Tenant isolation** (one Frappe site per tenant) held in every test: **7 of 7**. Tenant A's key could not
   reach Tenant B's data, database or files.
-- **Fit-gap** across 6 verticals: 72 features assessed.
+- **Fit-gap** across 6 verticals: 73 features assessed (72 in the first version; one row split because its parts
+  gave different results).
 
-  | Classification | Features |
-  |---|---|
-  | Native, tested | 23 |
-  | Extension, tested | 7 |
-  | Need a MyMark custom app | 7 |
-  | Need an external integration | 7 |
-  | **Not validated** | **27 (38%)** |
-  | Not supported as tested | 1 |
+  | Classification | First version | Now |
+  |---|---|---|
+  | Native, tested | 23 | **41** |
+  | Extension, tested | 7 | **13** |
+  | Need a MyMark custom app | 7 | 9 |
+  | Need an external integration | 7 | 7 |
+  | Not validated | 27 (38%) | **1** (country statutory payroll) |
+  | Not supported as tested | 1 | 2 (school fees EDU-01, report cards EDU-02) |
 
-  **No overall coverage percentage is claimed.**
+  The unproven-features tests: 31 checks, **29 pass**. The 2 failures are real findings (EDU-02 and "no offline POS"),
+  not test errors. **No overall coverage percentage is claimed**: the counts are of our own feature list, and the tests
+  are smoke-level.
 - Strong fit: manufacturing, supermarkets, people management. Partial fit: garages. Weak fit: schools and
-  hotels/restaurants (the extensions are broken or unmaintained).
+  hotels/restaurants (extension defects; hospitality unmaintained, with no folio).
 - **Security**: 17 of 24 Phase 5 checks passed before hardening. **After the authorized hardening
-  (`docs/phase-5/hardening.md`): 36 of 36 pass.** The five-domain regression still passes 60/60.
+  (`docs/phase-5/hardening.md`): 36 of 36 passed; with the static-asset fix (UI-01) and 4 more edge checks:
+  40 of 40.** The five-domain regression still passes 60/60.
   - Register SEC-01..SEC-15: 10 mitigated or fixed, 2 partly fixed, 3 open.
   - The 3 open items are dependency advisories, the guest-endpoint review and SEC-15 (plain-text config backup).
   - None of the findings broke tenant isolation.
@@ -57,6 +66,8 @@ Details and evidence: §15.
 | `github.com/frappe/hrms` | HR and payroll (GPL-3.0) | Same |
 | `github.com/frappe/education` | School extension (GPL-3.0) | Phase 4 throwaway site only |
 | `github.com/frappe/hospitality` | Hotel/restaurant extension (GPL-3.0) | Phase 4 throwaway site only |
+| `github.com/frappe/webshop` | E-commerce extension (GPL-3.0) | Unproven-features phase, throwaway `ext-test` only |
+| `github.com/frappe/payments` | Required by webshop (MIT) | Same |
 | `github.com/frappe/frappe-ui` | UI library (MIT) | Local copy for the sandbox build (E2) |
 | `saidatthasharan/MyMark_CRM` | Existing MyMark CRM prototype | **Read-only inspection** (Phase 1). Not modified |
 | `saidatthasharan/MyResoPlan` | This repo (proprietary, private) | Docs, tests, evidence, scripts |
@@ -70,6 +81,8 @@ Details and evidence: §15.
 | Frappe HR | v16.61.0 | `89e50d1d9ab6c6e9cc843f38d47b910baf6e88ba` |
 | Education | version-16 branch | `322c01dc` |
 | Hospitality | develop branch (0.0.1, last commit 2023-02-16) | `2003ff8d` |
+| Webshop | version-16 branch (0.0.1, commit 2026-12-16) | `514190b` |
+| Payments | version-16 branch (16.0.2, commit 2026-11-30) | `b51f7a9` |
 | Python / Node / MariaDB / Redis / bench | 3.14.6 / 24.24.0 / 10.11.14 / 7.0.15 / 5.32.0 | — |
 
 Pinned hashes are verified by `scripts/fetch-upstream.sh` and recorded in `UPSTREAM.md`.
@@ -82,7 +95,8 @@ Pinned hashes are verified by `scripts/fetch-upstream.sh` and recorded in `UPSTR
   - `tenant-b.localhost`: Tenant B Retail Ltd.
   - `ext-test.localhost`: Phase 4 extensions only.
   - `restore-test.localhost`: Phase 5 restore test only.
-- Web server: gunicorn on 127.0.0.1:8000.
+- Web server: gunicorn on 127.0.0.1:8000. After hardening, nginx with HTTPS on 127.0.0.1:443 in front of it; nginx also
+  serves static files (UI-01).
 - Secrets are in `/root/.mymark-poc/` (mode 600), outside the repository. A pre-commit secret scan runs on
   every commit.
 - All data is synthetic. No real employee or customer data was used.
@@ -135,7 +149,7 @@ Validated in the POC:
 - REST API with per-tenant tokens.
 - Signed webhooks.
 
-Not built: gateway, adapter, event receiver, nginx/HTTPS.
+Not built: gateway, adapter, event receiver. nginx/HTTPS was added during hardening (sandbox, self-signed certificate).
 
 ## 6. POC results
 
@@ -154,15 +168,28 @@ Phase 4 smoke tests:
 - Native smoke tests on tenant-b: **6/6**. Retail: barcode, batch with expiry, pricing rule, POS sale. Garage-style: service visit, warranty claim.
 - Extensions on ext-test: **6/7**. The Education Fees insert fails (EDU-01).
 
-Phase 5 security: **17/24**, plus backup/restore PASS (§8, §11).
+Phase 5 security: **17/24**, plus backup/restore PASS (§8, §11). After hardening: **40/40**.
+
+Unproven-features phase (`poc/evidence/fit-gap/unproven_*_results.json`):
+
+| Area | Site | Result | Failures |
+|---|---|---|---|
+| People management (P1–P7) | tenant-a | **8/8** | — |
+| HR self-service app in a phone-size browser (P8) | tenant-a | **1/1** | — |
+| School (S1–S5) | ext-test | **5/6** | S4b report card PDF (EDU-02, upstream) |
+| Hotels (H1–H2) | ext-test | **2/2** | — (H1 passes, but shows there is no folio) |
+| Supermarkets (R1–R5) | tenant-b, ext-test | **4/5** | R4: no offline POS in v16 (gap confirmed) |
+| Garages (G1–G3) | tenant-b | **3/3** | — |
+| Manufacturing (M1–M5, M3b) | tenant-a | **6/6** | — |
 
 Not shown by this POC:
 - Performance or concurrency.
-- UI usability and print formats.
-- Email.
-- Regional tax and compliance.
+- UI usability and print formats. One browser test only (P8); the report-card PDF failed (EDU-02).
+- Real email delivery: emails were only queued or caught by a local test catcher.
+- Regional tax and compliance (P3 tests only the generic tax-slab mechanism).
 - Multi-currency.
 - Upgrades that run patches.
+- Online payment at checkout (R5 ran with checkout payment off).
 
 ## 7. Fit-gap summary
 
@@ -170,17 +197,20 @@ Full analysis with test IDs: `docs/phase-4/fit-gap.md`.
 
 | Vertical | Native (tested) | Extension (tested) | Custom app | External | Not validated | Not supported |
 |---|---|---|---|---|---|---|
-| People management | 6 | 0 | 0 | 1 | 8 | 0 |
-| School management | 0 | 3 | 1 | 1 | 5 | 1 |
-| Hotels & restaurants | 1 | 4 | 2 | 2 | 2 | 0 |
-| Supermarkets | 6 | 0 | 1 | 1 | 4 | 0 |
-| Garages & workshops | 4 | 0 | 3 | 1 | 3 | 0 |
-| Manufacturing | 6 | 0 | 0 | 1 | 5 | 0 |
-| **Total (72)** | **23** | **7** | **7** | **7** | **27** | **1** |
+| People management | 13 | 0 | 0 | 1 | 1 | 0 |
+| School management | 0 | 8 | 1 | 1 | 0 | 2 |
+| Hotels & restaurants | 2 | 4 | 3 | 2 | 0 | 0 |
+| Supermarkets | 8 | 1 | 2 | 1 | 0 | 0 |
+| Garages & workshops | 7 | 0 | 3 | 1 | 0 | 0 |
+| Manufacturing | 11 | 0 | 0 | 1 | 0 | 0 |
+| **Total (73)** | **41** | **13** | **9** | **7** | **1** | **2** |
+
+First version: 72 features; 23 / 7 / 7 / 7 / 27 / 1. Recount: `python3 scripts/count-fitgap.py`.
 
 **Extension risk:**
-- Education (v16) has a broken fee flow (EDU-01).
-- Hospitality has had no commit since 2023 and declares no v16 support.
+- Education (v16) has a broken fee flow (EDU-01) and broken report cards (EDU-02).
+- Hospitality has had no commit since 2023, declares no v16 support, and has no guest folio (HOS-03).
+- Webshop (v16) works for listing → cart → order; online payment untested. It needs the payments app.
 
 ## 8. Security findings
 
@@ -200,7 +230,7 @@ Status after hardening: `docs/phase-5/hardening.md` §4. The "Status" column bel
 | SEC-09 | Medium | Backups unencrypted by default; key on same host when enabled | **Partly fixed** (encrypted; key copy in separate store; no off-host copy) |
 | SEC-10 | Low | Restore to a new site loses the encryption key; API keys stop working | **Fixed** (runbook step tested) |
 | SEC-11 | Medium | Known advisories: orjson ×3, pdfkit ×1 (no fix yet); frappe JS 66 unique (2 critical, 34 high), mostly build-time | Open |
-| SEC-12 | Low | No security headers without nginx; nginx template has no CSP | **Partly fixed** (headers via nginx; full CSP not designed) |
+| SEC-12 | Low | No security headers without nginx; nginx template has no CSP | **Partly fixed** (headers via nginx, also on static files; full CSP not designed) |
 | SEC-13 | Low | Session lifetime 170 h; Secure cookie only with HTTPS | **Fixed** (HTTPS, Secure, 12 h) |
 | SEC-14 | Info | 76 guest-callable endpoints not reviewed | Open |
 | SEC-15 | Medium | With backup encryption on, the config backup (DB password, encryption key) is still plain JSON despite its `-enc` name | Open (found during hardening) |
@@ -244,7 +274,12 @@ Full document: `docs/phase-5/licensing.md`.
 | EDU-01 | Upstream defect | Education v16 Fees insert fails (HTTP 500) | Open upstream |
 | HOS-01, HOS-02 | Extension quirks | Hospitality setup and room-package naming | Worked around; design risk |
 | CFG-01 | Setup rule | Serial/batch tracking off by default | Provisioning rule |
-| GAP-01 | Coverage | 27 of 72 vertical features not validated | Open |
+| EDU-02 | Upstream defect | Education v16 report card PDF fails (string SQL function refused by Frappe 16.67.1) | Open upstream |
+| UI-01 | Environment defect | No static assets served since E3: Desk and HR app screens were blank; API tests could not see it | **Fixed** (nginx static serving; H5–H8) |
+| CFG-02, CFG-03, CFG-04 | Setup rules | Employee Advances account type; operations/job cards off by default; a tax component + payroll period forces tax slabs on every slip | Provisioning rules (fit-gap.md) |
+| HR-ROLE-01 | Role design | Employee Advance submit needs Expense Approver | Role design input |
+| HOS-03 | Design gap | Hospitality has no folio; invoice not linked to reservation | MyMark custom app |
+| GAP-01 | Coverage | First version: 27 of 72 features not validated. Now 1 of 73 (country statutory payroll) | Mostly closed |
 | GAP-02 | Architecture | Adapter, gateway, event receiver, nginx/HTTPS, identity (Firebase) mapping not built or tested | Open (connectors not authorized) |
 | GAP-03 | Operations | Patch-bearing upgrades, performance, load between tenants, off-host backups not tested | Open |
 | GAP-04 | Legal | Counsel review not done | Open, required before commercial use |
@@ -258,7 +293,9 @@ Full document: `docs/phase-5/licensing.md`.
 | Full-run logs | `poc/evidence/full-run-20261219-083003.log` (Phase 3), `poc/evidence/full-run-phase6-20261219-090056.log` (Phase 6 re-run, 60/60 + 4/4) |
 | Integration | `poc/evidence/integration/` |
 | Fit-gap | `poc/evidence/fit-gap/` (DocType inventory, extension and native smoke results, install log) |
-| Security | `poc/evidence/security/results.json` (17/24), `raw_requests.jsonl`, `http-headers-login.txt` |
+| Security | `poc/evidence/security/results.json` (now 40/40; baseline 17/24 in `results-baseline-before-hardening.json`), `raw_requests.jsonl`, `http-headers-login.txt` |
+| Unproven features | `poc/evidence/fit-gap/unproven_*_results.json` (+ `-runN.json` earlier runs), `unproven_*_api_log.jsonl`, `screenshots/` (HR app on a phone-size screen) |
+| Regression after the unproven-features phase | `poc/evidence/full-run-20261219-144815.log` (HR 8/12: CFG-04 found) and `full-run-20261219-145400.log` (60/60 after the fix) |
 | Backup / restore | `poc/evidence/security/backup-restore.json` |
 | Dependencies | `poc/evidence/security/dependencies/` (pip-audit, yarn audit, licence lists, SBOM) |
 
@@ -276,10 +313,11 @@ docs/phase-4/  fit-gap.md
 docs/phase-5/  security-report.md, licensing.md
 docs/phase-6/  checkpoint-report.md   (this file)
 poc/tests/     erpclient.py, common.py, run_all.sh, test_{accounting,hr,procurement,inventory,manufacturing}.py,
-               test_webhook.py, test_extensions.py, test_vertical_native.py, test_security.py
+               test_webhook.py, test_extensions.py, test_vertical_native.py, test_security.py,
+               test_unproven_{hr,ui,school,hotel,retail,garage,mfg}.py, ui/hr_selfservice.js
 poc/evidence/  per-domain, integration, fit-gap, security folders + full-run logs
-scripts/       fetch-upstream.sh, check-no-secrets.sh, count-fitgap.py, setup-poc-env.md
-deploy/        poc-sites.json (setup-wizard values, no secrets)
+scripts/       fetch-upstream.sh, check-no-secrets.sh, count-fitgap.py, setup-poc-env.md, mailsink.py
+deploy/        poc-sites.json (setup-wizard values, no secrets), hardened/ (Procfile, nginx config + headers snippet)
 apps/myresoplan/, adapters/erpnext-adapter/   placeholders (README only; nothing built)
 ```
 
@@ -303,7 +341,9 @@ apps/myresoplan/, adapters/erpnext-adapter/   placeholders (README only; nothing
 | 46101eb | Phase 4 fit-gap analysis |
 | 41783e7 | Phase 5 security tests and evidence |
 | 56afefc | Phase 5 security report and licensing |
-| (this commit) | Phase 6 checkpoint report, re-run evidence, run logs |
+| 2ad97ae | Phase 6 checkpoint report, re-run evidence, run logs |
+| a730acf | Security hardening and re-test 36/36 |
+| (later commits) | Unproven-features tests, static-asset fix, updated fit-gap and reports |
 
 ## 14. Reproduce
 
@@ -332,6 +372,13 @@ Run the fit-gap smoke tests (`ext-test` and `tenant-b`):
 cd poc/tests && python3 test_extensions.py && python3 test_vertical_native.py
 ```
 
+Run the unproven-feature tests (each writes `poc/evidence/fit-gap/unproven_<area>_results.json`). The UI test
+needs Playwright and Chromium:
+
+```bash
+cd poc/tests && for t in hr ui school hotel retail garage mfg; do python3 test_unproven_$t.py; done
+```
+
 Run the security tests. Wait more than 60 s between runs, because of the lockout test:
 
 ```bash
@@ -355,14 +402,17 @@ python3 scripts/count-fitgap.py
 ### Checkpoint 1 — ERPNext functional coverage confirmed: **PASS WITH GAPS**
 
 - Evidence for:
-  - 60/60 domain checks, twice.
-  - 23 vertical features passed natively, 7 through extensions (`docs/phase-4/fit-gap.md`).
+  - 60/60 domain checks, repeated after hardening and after the unproven-features phase.
+  - 41 vertical features passed natively, 13 through extensions (`docs/phase-4/fit-gap.md`). In the first
+    version: 23 and 7.
 - Gaps:
-  - **27 of 72 features (38%) are not validated.** A DocType exists, but the feature was not executed.
-  - 1 feature fails (EDU-01).
-  - 7 need custom apps; 7 need external systems.
-  - Two verticals (schools, hotels/restaurants) are a weak fit.
+  - 1 of 73 features is not validated: country statutory payroll (P3 proved only the generic tax-slab mechanism).
+  - 2 features fail: school fees (EDU-01) and report cards (EDU-02), both upstream education defects.
+  - 9 need custom apps (including guest folio and offline POS, found in this phase); 7 need external systems.
+  - Two verticals (schools, hotels/restaurants) are still a weak fit.
+  - Tests are smoke-level: one happy path per feature (plus a negative check where stated), synthetic data, mostly API.
 - Coverage is confirmed **for what was tested only**. No percentage is claimed.
+- Status stays **PASS WITH GAPS**: the main gap (27 untested features) is closed, but the remaining items above are real.
 
 ### Checkpoint 2 — GPL implications documented and commercial review flagged: **PASS**
 
@@ -407,9 +457,10 @@ python3 scripts/count-fitgap.py
 - Not validated:
   - MyMark adapter, gateway and event receiver: not built, because connector work is not authorized.
   - Identity mapping to MyMark/Firebase users.
-  - nginx/HTTPS.
+  - nginx/HTTPS with a real certificate and public exposure (only the sandbox setup was tested).
   - Patch-bearing upgrades and performance.
-- Security hardening was applied and re-tested afterwards (36/36). Remaining open: SEC-11, SEC-14, SEC-15.
+- Security hardening was applied and re-tested afterwards (36/36, then 40/40 after the static-asset fix). nginx/HTTPS
+  is now in place in the sandbox (self-signed certificate). Remaining open: SEC-11, SEC-14, SEC-15.
   Partly fixed: SEC-09 (no off-host backups), SEC-12 (no full CSP). This does not change the checkpoint
   status: the adapter, identity mapping and upgrades are still not validated.
 
@@ -422,13 +473,14 @@ These are decisions for you; none has been started:
 1. **Legal:** send `docs/phase-5/licensing.md` §7 to counsel. This is needed before any customer pilot or
    commercial launch.
 2. **Security hardening: done** (authorized after this report; see `docs/phase-5/hardening.md`).
-   Re-test 36/36; regression 60/60. Still open before any customer environment:
+   Re-test 36/36 (40/40 after the static-asset fix); regression 60/60. Still open before any customer environment:
    - real certificate and mail service;
    - off-host backups (and SEC-15);
    - full CSP;
    - guest-endpoint review;
    - dependency updates.
-3. **Coverage:** test the "not validated" features for the verticals MyMark will launch first. This closes
-   the main gap in Checkpoint 1.
+3. **Coverage: done for the 27 features** (unproven-features phase; 29/31 checks pass). Still open: country statutory
+   payroll for the launch countries, deeper-than-smoke tests for the first verticals, and decisions on the custom apps
+   (garage, hospitality incl. folio, school transport/hostel/fees/report cards, retail scale barcodes and offline POS).
 4. **Phase 7:** start only on your instruction. If authorized, the first step would be the adapter design
    against the Phase 2 contract.
