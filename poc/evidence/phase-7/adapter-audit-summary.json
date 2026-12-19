@@ -1,0 +1,30 @@
+{
+ "run": "mxuoal70",
+ "lines": 110,
+ "chainIntact": true,
+ "byOutcome": {
+  "denied": 20,
+  "rejected": 16,
+  "ok": 72,
+  "error": 2
+ },
+ "actions": [
+  "customer.create",
+  "customer.get",
+  "customer.list",
+  "event.deliver",
+  "event.list",
+  "invoice.ar_summary",
+  "invoice.list",
+  "item.list",
+  "report.poll",
+  "report.start",
+  "sales_order.create",
+  "sales_order.get",
+  "webhook.receive"
+ ],
+ "records": {
+  "customerA": "IT Adapter Customer mxuoal70",
+  "salesOrderA": "SAL-ORD-2026-00006"
+ }
+}

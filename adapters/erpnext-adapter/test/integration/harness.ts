@@ -1,0 +1,156 @@
+// Integration harness: starts the real adapter against the live tenant-a / tenant-b ERPNext sites
+// (provisioned by scripts/provision_tenant.py) plus a local signed-event subscriber.
+// Secrets come from MYMARK_ADAPTER_SECRETS (default /root/.mymark-poc/adapter), never from git.
+// Test-only client keys are generated there on first run (mode 600).
+
+import http from "node:http";
+import { existsSync, mkdtempSync, writeFileSync, readFileSync } from "node:fs";
+import { randomBytes, createHmac, timingSafeEqual } from "node:crypto";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import type { AddressInfo } from "node:net";
+import { ConfigSchema } from "../../src/config.ts";
+import { createAdapter, type AdapterApp } from "../../src/server.ts";
+import { signServiceToken } from "../../src/auth.ts";
+
+export const SECRETS = process.env.MYMARK_ADAPTER_SECRETS ?? "/root/.mymark-poc/adapter";
+export const PORT = 8790; // the port the provisioned ERPNext webhooks call
+export const ALL_SCOPES = ["customers:read", "customers:write", "items:read", "sales-orders:read", "sales-orders:write", "invoices:read", "reports:run", "events:read"];
+
+function ensureKey(name: string): string {
+  const f = path.join(SECRETS, name);
+  if (!existsSync(f)) writeFileSync(f, randomBytes(32).toString("base64url"), { mode: 0o600 });
+  return readFileSync(f, "utf8").trim();
+}
+
+export interface Received {
+  headers: http.IncomingHttpHeaders;
+  body: string;
+  validSignature: boolean;
+}
+
+export interface Harness {
+  app: AdapterApp;
+  base: string;
+  auditPath: string;
+  received: Received[];
+  token(client: string, tenant: string, scope?: string, ttl?: number): string;
+  call(method: string, p: string, opts?: { token?: string; body?: unknown; headers?: Record<string, string>; raw?: string }): Promise<{ status: number; headers: http.IncomingHttpHeaders; json: any; text: string }>;
+  stop(): Promise<void>;
+}
+
+export async function startHarness(): Promise<Harness> {
+  const keys = {
+    mycure: ensureKey("client-mycure.key"),
+    probe: ensureKey("client-test-probe.key"),
+    readonlyA: ensureKey("client-test-readonly-a.key"),
+    subscriber: ensureKey("subscriber-test.key"),
+  };
+  const received: Received[] = [];
+  const sub = http.createServer((req, res) => {
+    const chunks: Buffer[] = [];
+    req.on("data", (c) => chunks.push(c));
+    req.on("end", () => {
+      const body = Buffer.concat(chunks).toString("utf8");
+      const ts = String(req.headers["x-mymark-timestamp"] ?? "");
+      const expected = Buffer.from("v1=" + createHmac("sha256", keys.subscriber).update(`${ts}.${body}`).digest("hex"));
+      const got = Buffer.from(String(req.headers["x-mymark-signature"] ?? ""));
+      received.push({ headers: req.headers, body, validSignature: got.length === expected.length && timingSafeEqual(got, expected) });
+      res.writeHead(204).end();
+    });
+  });
+  await new Promise<void>((r) => sub.listen(0, "127.0.0.1", r));
+  const subPort = (sub.address() as AddressInfo).port;
+
+  const dir = mkdtempSync(path.join(tmpdir(), "adapter-it-"));
+  const auditPath = path.join(dir, "audit.jsonl");
+  const tenant = (t: "a" | "b") => ({
+    baseUrl: `https://tenant-${t}.localhost`,
+    connectAddress: "127.0.0.1",
+    caFile: "/etc/mymark-poc/myresoplan-poc.crt",
+    company: t === "a" ? "Tenant A Manufacturing Ltd" : "Tenant B Retail Ltd",
+    credentialsRef: `file:tenant-${t}-erp-api.json`,
+    webhookSecretRef: `file:tenant-${t}-webhook-secret`,
+  });
+  const cfg = ConfigSchema.parse({
+    listen: { host: "127.0.0.1", port: PORT },
+    secretsDir: SECRETS,
+    auditLogPath: auditPath,
+    rateLimit: { capacity: 40, refillPerSec: 1 },
+    tenants: {
+      "tenant-a": tenant("a"),
+      "tenant-b": tenant("b"),
+      // Negative-path tenants: nothing listens on port 1; the second omits the CA so TLS must fail.
+      "tenant-down": { ...tenant("a"), baseUrl: "http://tenant-a.localhost:1", caFile: undefined },
+      "tenant-badtls": { ...tenant("a"), caFile: undefined },
+    },
+    clients: {
+      mycure: { secretRef: "file:client-mycure.key", scopes: ALL_SCOPES, tenants: ["tenant-a", "tenant-b", "tenant-down", "tenant-badtls"] },
+      "test-probe": { secretRef: "file:client-test-probe.key", scopes: ["customers:read"], tenants: ["tenant-a"] },
+      "test-readonly-a": { secretRef: "file:client-test-readonly-a.key", scopes: ["customers:read", "items:read"], tenants: ["tenant-a"] },
+    },
+    subscribers: [{ url: `http://127.0.0.1:${subPort}/events`, secretRef: "file:subscriber-test.key", tenants: ["tenant-a"] }],
+  });
+  const app = createAdapter(cfg);
+  await new Promise<void>((r) => app.server.listen(PORT, "127.0.0.1", r));
+  const base = `http://127.0.0.1:${PORT}`;
+  const secretFor: Record<string, string> = { mycure: keys.mycure, "test-probe": keys.probe, "test-readonly-a": keys.readonlyA };
+
+  return {
+    app,
+    base,
+    auditPath,
+    received,
+    token(client, tenantId, scope = ALL_SCOPES.join(" "), ttl = 120) {
+      return signServiceToken(secretFor[client] as string, client, { aud: "mymark-erp-adapter", tenant_id: tenantId, scope, sub: "it-user-1" }, ttl);
+    },
+    call(method, p, opts = {}) {
+      return new Promise((resolve, reject) => {
+        const payload = opts.raw ?? (opts.body === undefined ? undefined : JSON.stringify(opts.body));
+        const req = http.request(
+          base + p,
+          {
+            method,
+            headers: {
+              ...(opts.token ? { Authorization: `Bearer ${opts.token}` } : {}),
+              ...(payload !== undefined ? { "Content-Type": "application/json" } : {}),
+              ...opts.headers,
+            },
+          },
+          (res) => {
+            const chunks: Buffer[] = [];
+            res.on("data", (c) => chunks.push(c));
+            res.on("end", () => {
+              const text = Buffer.concat(chunks).toString("utf8");
+              let json: unknown;
+              try {
+                json = JSON.parse(text);
+              } catch {
+                json = undefined;
+              }
+              resolve({ status: res.statusCode ?? 0, headers: res.headers, json, text });
+            });
+          },
+        );
+        req.on("error", reject);
+        req.end(payload);
+      });
+    },
+    async stop() {
+      await app.close();
+      await new Promise<void>((r) => sub.close(() => r()));
+    },
+  };
+}
+
+export const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+export async function waitFor<T>(fn: () => Promise<T | undefined> | T | undefined, timeoutMs: number, everyMs = 1000): Promise<T | undefined> {
+  const end = Date.now() + timeoutMs;
+  while (Date.now() < end) {
+    const v = await fn();
+    if (v !== undefined && v !== false) return v;
+    await sleep(everyMs);
+  }
+  return undefined;
+}

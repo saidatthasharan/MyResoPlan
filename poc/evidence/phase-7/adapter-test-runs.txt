@@ -1,0 +1,58 @@
+# MyMark ERPNext adapter: test evidence (2026-12-19T17:10:14Z)
+# node v22.23.5; typescript Version 5.9.3
+
+## npm audit
+found 0 vulnerabilities
+
+## typecheck (tsc --noEmit)
+typecheck: 0 errors
+
+## unit tests
+✔ valid token is accepted and yields tenant + scopes from the token (1.81343ms)
+✔ missing / malformed tokens are refused (0.29431ms)
+✔ alg=none and other algorithms are refused (0.394018ms)
+✔ tampered payload (tenant switch) breaks the signature (0.283537ms)
+✔ wrong secret, unknown client, wrong audience are refused (0.478293ms)
+✔ expired, future-dated and over-long tokens are refused (1.689712ms)
+✔ tenant and scope outside the client's grant are refused (403) (0.35878ms)
+✔ rate limiter: bucket empties, refills, keys are independent (0.904467ms)
+✔ rate limiter memory is bounded (0.216428ms)
+✔ audit log: chain verifies, and editing or deleting a line is detected (2.521634ms)
+✔ error normalization: ERPNext codes map to MyMark codes without tracebacks (0.494473ms)
+✔ webhook signature: ERPNext scheme verifies; tampering and wrong secret fail (0.581818ms)
+✔ secret refs cannot escape the secrets directory (0.66195ms)
+✔ input validation rejects unknown fields, bad dates, wildcards and bad keys (4.519069ms)
+ℹ tests 14
+ℹ suites 0
+ℹ pass 14
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 182.282759
+
+## integration tests (live tenant-a / tenant-b via nginx TLS)
+✔ T01 health is public and minimal; security headers set (23.847434ms)
+✔ T02 authentication: no token, bad token, expired token -> 401 with normalized body (8.803554ms)
+✔ T03 authorization: tenant not granted to client and missing scope -> 403 (4.17009ms)
+✔ T04 input validation: bad JSON, unknown fields, bad types, missing Idempotency-Key, wrong content type (11.739057ms)
+✔ T05 create customer in tenant-a is idempotent (201, replay 200, conflicting replay 409) (59.528412ms)
+✔ T06 tenant isolation: tenant-a's customer is invisible to tenant-b (get, search, same key) (41.218824ms)
+✔ T07 items list and sales order create (draft, then submitted) with idempotency (215.126861ms)
+✔ T08 ERP validation errors are normalized (422/404) without tracebacks (23.112609ms)
+✔ T09 invoices and AR summary for an invoiced customer; tenant-b cannot see them (44.240807ms)
+✔ T10 async report: Stock Balance runs as an ERPNext prepared report (202, poll, completed) (2083.262781ms)
+✔ T11 async report: Accounts Receivable Summary (non-prepared, same contract) (1007.588585ms)
+✔ T12 webhooks: ERPNext's signed event for the new customer reaches the adapter and the signed subscriber (3.467679ms)
+✔ T13 webhooks: forged, wrong-tenant and replayed deliveries are rejected or de-duplicated (6.248532ms)
+✔ T14 rate limiting: per tenant+client bucket returns 429 with Retry-After (327.061406ms)
+✔ T15 upstream failures are normalized: unreachable ERP -> 503, untrusted TLS -> 502 (8.793357ms)
+✔ T16 audit log: every request recorded, chain intact, no tokens or secrets in it (2.54858ms)
+ℹ tests 16
+ℹ suites 0
+ℹ pass 16
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 4027.671522

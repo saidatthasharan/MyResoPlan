@@ -1,0 +1,36 @@
+{
+  "listen": { "host": "127.0.0.1", "port": 8790 },
+  "audience": "mymark-erp-adapter",
+  "maxTokenTtlSec": 300,
+  "secretsDir": "/root/.mymark-poc/adapter",
+  "auditLogPath": "/var/log/mymark-adapter/audit.jsonl",
+  "rateLimit": { "capacity": 60, "refillPerSec": 1 },
+  "tenants": {
+    "tenant-a": {
+      "baseUrl": "https://tenant-a.localhost",
+      "connectAddress": "127.0.0.1",
+      "caFile": "/etc/mymark-poc/myresoplan-poc.crt",
+      "company": "Tenant A Manufacturing Ltd",
+      "credentialsRef": "file:tenant-a-erp-api.json",
+      "webhookSecretRef": "file:tenant-a-webhook-secret"
+    },
+    "tenant-b": {
+      "baseUrl": "https://tenant-b.localhost",
+      "connectAddress": "127.0.0.1",
+      "caFile": "/etc/mymark-poc/myresoplan-poc.crt",
+      "company": "Tenant B Retail Ltd",
+      "credentialsRef": "file:tenant-b-erp-api.json",
+      "webhookSecretRef": "file:tenant-b-webhook-secret"
+    }
+  },
+  "clients": {
+    "mycure": {
+      "secretRef": "file:client-mycure.key",
+      "scopes": ["customers:read", "customers:write", "items:read", "sales-orders:read", "sales-orders:write", "invoices:read", "reports:run", "events:read"],
+      "tenants": ["tenant-a", "tenant-b"]
+    }
+  },
+  "subscribers": [
+    { "url": "http://127.0.0.1:3000/api/v1/integrations/erp/events", "secretRef": "file:subscriber-mycure.key", "tenants": ["tenant-a", "tenant-b"] }
+  ]
+}

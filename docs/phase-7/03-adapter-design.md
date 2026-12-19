@@ -1,0 +1,92 @@
+# Phase 7 · Priority 2: MyMark ERPNext adapter
+
+**Status: implemented and tested against the live POC sites.**
+- Unit tests: 14/14 pass.
+- Integration tests (live tenant-a and tenant-b, through nginx TLS): 16/16 pass, run twice.
+- `npm audit`: 0 vulnerabilities.
+- Type check: 0 errors.
+
+Evidence: `poc/evidence/phase-7/adapter-test-runs.txt` and `poc/evidence/phase-7/adapter-audit-summary.json`.
+
+Code: `adapters/erpnext-adapter/`. It implements the Phase 2 contract (`docs/phase-2/architecture.md` §3–4).
+
+## 1. What it is
+
+The adapter is a separate MyMark service. Other MyMark products (MyCuRe first) call it instead of calling ERPNext directly.
+
+| Property | Value |
+|---|---|
+| Language / runtime | TypeScript on Node 22. Node runs the `.ts` files directly; nothing is built. |
+| Runtime dependencies | One: `zod` 4.6.7, for input validation. HTTP, crypto and TLS come from Node's standard library. |
+| Talks to ERPNext through | ERPNext's REST API only (`/api/resource`, `/api/method`). |
+| ERPNext code inside | None. Nothing from Frappe or ERPNext is imported, copied or bundled. |
+| Deployable separately | Yes: its own `package.json`, its own process (`ADAPTER_CONFIG=… node src/main.ts`) and its own config. |
+| Licence | `UNLICENSED` (MyMark proprietary). It reaches ERPNext only over the network. |
+
+## 2. How each requirement is met
+
+| Requirement | How | Tested by |
+|---|---|---|
+| Tenant-to-site resolution | The config registry maps `tenant_id → {baseUrl, company, credentialsRef, webhookSecretRef}`. The tenant comes **only** from the verified token. The adapter connects to the site over TLS: the Host header and SNI name the site, and the CA file is pinned. The tenant's ERPNext Company is added on the server side; callers cannot choose it. | T05–T07, T09, T10, T12 |
+| Per-tenant API credentials | Each site has its own least-privilege API user (`mymark.adapter@<tenant>.example.com`) and its own key. Keys are stored in the secrets directory (`/root/.mymark-poc/adapter/`, mode 600), never in git, and the config refers to them only by reference (`file:` / `env:`). A reference cannot escape the secrets directory, including through symlinks. | Unit "secret refs"; T15 |
+| Secure authentication | Callers send short-lived HS256 service tokens (JWT), with one key per calling product. Rules: the algorithm is fixed (`none` and RS256 are refused), the signature is compared in constant time, the audience is checked, the lifetime may not exceed 5 minutes, and `jti` is required. The client may act only for tenants and scopes it was granted. | Unit auth tests (7); T02, T03 |
+| Input validation | Every body, query and path value is checked against a strict schema: unknown fields are rejected, dates are checked, wildcards are blocked in search, and record IDs are length- and character-checked. Bodies are limited to 64 KB (256 KB for webhooks). POST must be `application/json`. Creates require an `Idempotency-Key`. | Unit validation; T04 |
+| Rate limiting | A token bucket per (tenant, client): 60 requests, then 1 per second, configurable. Over the limit the adapter returns 429 with `Retry-After`. One client hitting its limit does not affect another. | Unit limiter; T14 |
+| Error normalization | Every error has the form `{error:{code,message,requestId}}`. ERPNext errors are translated: 417→422 `ERP_VALIDATION` (with the plain business message), 404→`NOT_FOUND`, 409→`CONFLICT`, 403→`ERP_PERMISSION_DENIED`, 401→502 `UPSTREAM_AUTH`. A refused connection becomes 503 `UPSTREAM_UNAVAILABLE`; a timeout, 504; a bad TLS certificate, 502 `UPSTREAM_TLS`. Tracebacks, file paths and `exc` are never passed on. | Unit errors; T08, T15 |
+| Audit logging | An append-only JSONL log, hash-chained so a deleted or edited line is detected. Each entry records: request ID, client, end user (`sub`), tenant, action, target record, outcome, HTTP status, error code and latency. It never contains tokens, keys or request bodies. | Unit audit; T16 |
+| Webhook signature verification | `POST /erp/v1/webhooks/:tenant` checks ERPNext's `X-Frappe-Webhook-Signature`, which is base64 HMAC-SHA256 of the raw body, against that tenant's own secret, in constant time. A forged signature, an unsigned delivery or another tenant's signature gets 401, as does an unknown tenant. A replayed delivery is acknowledged but not processed twice. The payload shape is validated. | Unit signature; T12, T13 |
+| Asynchronous report handling | `POST /erp/v1/reports/:report/runs` returns 202 with `Location`, and the caller polls `GET /erp/v1/reports/runs/:id`. Stock Balance uses ERPNext's own background "prepared report" (`make_prepared_report`, then the `Prepared Report` status, then the stored result). A lighter report runs in the background inside the adapter behind the same contract. Only allow-listed reports are offered, with allow-listed output columns. A run is visible only to the tenant that started it. | T10, T11 |
+| Automated integration tests | `npm run test:integration` starts the real adapter against the live sites plus a local signed-event subscriber. | 16 tests, listed in the evidence file |
+
+**Also implemented**
+- **Idempotent creates.** The `Idempotency-Key` is stored in a unique custom field, `mymark_ref`, on Customer and Sales Order. A retry returns the same record (`Idempotent-Replayed: true`). The same key with different content returns 409. A race between two creates is resolved by the database's unique index.
+- **Explicit submit.** The Sales Order "post" action (`submit: true`) is an explicit request field.
+- **Signed outbound events.** Events go to MyCuRe with `X-MyMark-Signature: v1=HMAC(secret, ts.body)` and `X-MyMark-Timestamp`, retried 3 times. There is also a per-tenant pull feed, `GET /erp/v1/events`.
+- **Response headers.** Every response carries security headers and a request ID.
+
+## 3. API (v1)
+
+| Method and path | Scope | Purpose |
+|---|---|---|
+| `GET /health` | none | Liveness |
+| `GET /erp/v1/customers?search=&limit=&offset=` | customers:read | List or search customers |
+| `GET /erp/v1/customers/:id` | customers:read | One customer |
+| `POST /erp/v1/customers` (Idempotency-Key) | customers:write | Create a customer |
+| `GET /erp/v1/customers/:id/invoices` | invoices:read | Submitted invoices with balances |
+| `GET /erp/v1/customers/:id/ar-summary` | invoices:read | Total outstanding and overdue |
+| `GET /erp/v1/items?search=` | items:read | Sellable items |
+| `POST /erp/v1/sales-orders` (Idempotency-Key) | sales-orders:write | Create a sales order, optionally submitted (e.g. from a won CRM deal) |
+| `GET /erp/v1/sales-orders/:id` | sales-orders:read | One sales order |
+| `POST /erp/v1/reports/{stock-balance\|accounts-receivable-summary}/runs` | reports:run | Start a report run |
+| `GET /erp/v1/reports/runs/:runId` | reports:run | Poll a run and get its result |
+| `GET /erp/v1/events?after=` | events:read | Recent ERP events for the token's tenant |
+| `POST /erp/v1/webhooks/:tenant` | ERPNext signature | Inbound ERPNext webhooks |
+
+## 4. ERPNext changes on the tenant sites
+
+All of these are site configuration, made with the REST API by `adapters/erpnext-adapter/scripts/provision_tenant.py`. No core files were edited. The script was run on tenant-a and tenant-b.
+- A custom field `mymark_ref` on Customer and Sales Order (Data, unique, read-only, no-copy).
+  - Checked: two customers created **without** a reference both saved. Empty values are NULL and do not collide.
+- A user `mymark.adapter@<tenant>.example.com` with the roles Sales User, Stock User, Accounts User and Prepared Report User, plus an API key.
+- Five signed Webhooks: Customer insert and update, Sales Order submit and cancel, Sales Invoice submit.
+  - Each sends `Content-Type: application/json`.
+  - This was found during testing: Frappe sends no Content-Type on webhooks by default (`webhook.py get_webhook_headers`), so the adapter first refused them with 415. The fix went into provisioning; the adapter still requires JSON.
+
+**Test records left on the sites (synthetic):**
+- Customers named `IT Adapter Customer <run>` (tenant-a) and `IT Adapter Customer B <run>` (tenant-b).
+- Sales orders submitted to them (tenant-a).
+- Two `Synthetic NoRef …` customers (tenant-b).
+
+## 5. Known gaps (not production-ready yet)
+
+| # | Gap | Production fix |
+|---|---|---|
+| G1 | The rate-limit buckets, report runs, replay set and event feed are held in memory: one instance only, and they are lost on restart. | Use a shared store (Redis or Postgres) for buckets, runs, the dedupe set and an event outbox. |
+| G2 | The adapter itself listens over plain HTTP on 127.0.0.1. | Put it behind TLS or mTLS at the gateway, or terminate TLS in the process. |
+| G3 | Accounts User is broader than needed: it can create invoices and journals. It is required only for the AR Summary report. | Create a custom "MyMark Adapter" role with read-only permissions on the documents and reports used. |
+| G4 | Service tokens use a shared secret (HS256). | Move to asymmetric keys (EdDSA/RS256 with JWKS) or mTLS so the adapter holds no signing secret. Add key rotation (several active `kid`s). |
+| G5 | A `jti` can be reused within a token's lifetime of up to 5 minutes. | Add a short-lived `jti` deny-list if single-use tokens are required. |
+| G6 | Events reach subscribers at least once, with 3 retries and then a logged failure; nothing is stored durably. | Add a durable outbox and a dead-letter queue. Subscribers deduplicate on `X-MyMark-Event-Id`. |
+| G7 | No OpenAPI file yet; §3 is the contract. | Generate OpenAPI from the zod schemas. |
+| G8 | The audit log is a local file. | Ship it to write-once storage or a SIEM, and re-verify the chain on a schedule. |
+| G9 | Customer update, sales-order cancel, quotations, payments and stock reservations are not implemented. | Add them as MyCuRe needs them (Priority 3). |
