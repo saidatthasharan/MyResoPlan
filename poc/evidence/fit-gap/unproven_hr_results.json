@@ -2,56 +2,56 @@
   {
     "scenario": "P4 Recruitment: opening -> applicant -> interview -> offer -> employee",
     "expected": "Interview Cleared and submitted; offer Accepted; employee created from offer linked to applicant",
-    "actual": "HR-OPN-2026-0006 -> applicant.145128@example.com -> HR-INT-2026-0005 -> HR-OFF-2026-00005 (status Accepted) -> HR-EMP-00062 job_applicant=applicant.145128@example.com; applicant status now Accepted",
+    "actual": "HR-OPN-2026-0007 -> applicant.172221@example.com -> HR-INT-2026-0006 -> HR-OFF-2026-00006 (status Accepted) -> HR-EMP-00080 job_applicant=applicant.172221@example.com; applicant status now Accepted",
     "status": "PASS",
     "evidence": ""
   },
   {
     "scenario": "P1a Onboarding checklist creates tracked tasks",
     "expected": "Submitted onboarding creates a project with one task per activity (2)",
-    "actual": "HR-EMP-ONB-2026-00005 docstatus=1 project=PROJ-0005 tasks=['Issue laptop : Synthetic Applicant 145128', 'Safety briefing : Synthetic Applicant 145128']",
+    "actual": "HR-EMP-ONB-2026-00006 docstatus=1 project=PROJ-0006 tasks=['Issue laptop : Synthetic Applicant 172221', 'Safety briefing : Synthetic Applicant 172221']",
     "status": "PASS",
     "evidence": ""
   },
   {
     "scenario": "P1b Employee transfer updates the employee record",
     "expected": "Department Production -> Quality Management after submit",
-    "actual": "HR-EMP-TRN-2026-00006: department now Quality Management - TAM",
+    "actual": "HR-EMP-TRN-2026-00007: department now Quality Management - TAM",
     "status": "PASS",
     "evidence": ""
   },
   {
     "scenario": "P2 Shift check-ins produce attendance automatically",
     "expected": "Check-in linked to the assigned shift; auto-attendance marks 17 Dec Present with ~8 h",
-    "actual": "checkin shift=POC Day Shift 145128; attendance=[{'name': 'HR-ATT-2026-00043', 'status': 'Present', 'working_hours': 8.05, 'shift': 'POC Day Shift 145128'}]",
+    "actual": "checkin shift=POC Day Shift 172221; attendance=[{'name': 'HR-ATT-2026-00056', 'status': 'Present', 'working_hours': 8.05, 'shift': 'POC Day Shift 172221'}]",
     "status": "PASS",
     "evidence": ""
   },
   {
     "scenario": "P3 Income tax slab applied in payroll (generic mechanism)",
     "expected": "Joined 1 Dec, 10,000 taxable in the period, flat 10% slab -> tax 1,000 on the December slip",
-    "actual": "Sal Slip/HR-EMP-00065/00001 gross=10000.0 deductions={'POC Income Tax': 1000.0}",
+    "actual": "Sal Slip/HR-EMP-00083/00001 gross=10000.0 deductions={'POC Income Tax': 1000.0}",
     "status": "PASS",
     "evidence": ""
   },
   {
     "scenario": "P5 Performance: goal progress flows into the appraisal",
     "expected": "Goal at 80% on a 100%-weight KRA -> appraisal KRA completion 80, score 80",
-    "actual": "HR-APR-2026-00006 kra rows=[{'kra': 'POC Quality of Work', 'goal_completion': 80.0, 'goal_score': 80.0}]; goal HR-GOAL-2026-0010",
+    "actual": "HR-APR-2026-00007 kra rows=[{'kra': 'POC Quality of Work', 'goal_completion': 80.0, 'goal_score': 80.0}]; goal HR-GOAL-2026-0011",
     "status": "PASS",
     "evidence": ""
   },
   {
     "scenario": "P6 Advance paid, expense claim settles against it, ledger correct",
     "expected": "Advance 300 paid; claim 500: Dr Travel 500 / Cr Employee Advances 300 / Cr Expense Claims Payable 200",
-    "actual": "advance HR-EAD-2026-00004 status=Paid via ACC-PAY-2026-00015; claim HR-EXP-2026-00002 GL={'POC Expense Claims Payable - TAM': -200.0, 'Employee Advances - TAM': -300.0, 'Travel Expenses - TAM': 500.0}",
+    "actual": "advance HR-EAD-2026-00005 status=Paid via ACC-PAY-2026-00020; claim HR-EXP-2026-00003 GL={'Employee Advances - TAM': -300.0, 'Travel Expenses - TAM': 500.0, 'POC Expense Claims Payable - TAM': -200.0}",
     "status": "PASS",
     "evidence": ""
   },
   {
     "scenario": "P7 Training: event held and result recorded",
     "expected": "Event submitted; result submitted with 4 h / grade A for the attendee",
-    "actual": "POC Safety Session 145128 -> HR-TRR-2026-00006 docstatus=1 rows=[('HR-EMP-00068', 4.0, 'A')]; event attendee status=['Completed']",
+    "actual": "POC Safety Session 172221 -> HR-TRR-2026-00007 docstatus=1 rows=[('HR-EMP-00086', 4.0, 'A')]; event attendee status=['Completed']",
     "status": "PASS",
     "evidence": ""
   }

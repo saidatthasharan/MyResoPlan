@@ -1,0 +1,151 @@
+# MyCuRe (MyMark_CRM) <-> MyResoPlan integration: test evidence
+# Repo: saidatthasharan/MyMark_CRM, branch claude/mycure-erp-adapter-integration (commit 635d09e), base feat/workspace-invitations @1190022
+# Runner: scripts/test-db.sh (throwaway PostgreSQL 16) with ERP_E2E=1 against the running adapter (127.0.0.1:8790) and ERPNext tenant-a / tenant-b
+# Baseline before any change on this branch: tsc OK, vitest 87/87
+
+## RUN 1 (first live run) — L06 FAILED: test-data flaw, not a leak (see 04-mycure-integration.md §4)
+ ✓ tests/integration/erp-integration.test.ts > MyCuRe ⇄ ERP adapter integration > E01 refuses ERP actions when the server is not configured (503) and is invisible to the payload 23ms
+ ✓ tests/integration/erp-integration.test.ts > MyCuRe ⇄ ERP adapter integration > E02 enforces permissions: viewer cannot link or create orders; rep can link 44ms
+ ✓ tests/integration/erp-integration.test.ts > MyCuRe ⇄ ERP adapter integration > E03 is idempotent: a second link reuses the mapping; the adapter call carries a stable key 10ms
+ ✓ tests/integration/erp-integration.test.ts > MyCuRe ⇄ ERP adapter integration > E04 isolates tenants: workspace A cannot touch B records, and B calls carry only tenant-b 32ms
+ ✓ tests/integration/erp-integration.test.ts > MyCuRe ⇄ ERP adapter integration > E05 finance view reads receivables and invoices for the linked ERP customer 8ms
+ ✓ tests/integration/erp-integration.test.ts > MyCuRe ⇄ ERP adapter integration > E06 only a won opportunity becomes a sales order; creating it twice returns the same order 35ms
+ ✓ tests/integration/erp-integration.test.ts > MyCuRe ⇄ ERP adapter integration > E07 translates adapter errors: validation -> 422 with message; refused credentials -> 502 without detail 25ms
+ ✓ tests/integration/erp-integration.test.ts > MyCuRe ⇄ ERP adapter integration > E08 signed adapter events update the right workspace only; bad, stale and replayed events are refused 23ms
+ ✓ tests/integration/erp-e2e.test.ts > LIVE MyCuRe -> adapter -> ERPNext end-to-end > L01 status: configured, connected and the adapter accepts this workspace 62ms
+ ✓ tests/integration/erp-e2e.test.ts > LIVE MyCuRe -> adapter -> ERPNext end-to-end > L02 linking a CRM account creates a real ERPNext customer in tenant-a (idempotent) 64ms
+ ✓ tests/integration/erp-e2e.test.ts > LIVE MyCuRe -> adapter -> ERPNext end-to-end > L03 finance view returns real ERPNext receivables for the linked customer 32ms
+ ✓ tests/integration/erp-e2e.test.ts > LIVE MyCuRe -> adapter -> ERPNext end-to-end > L04 a won opportunity becomes a submitted ERPNext sales order 234ms
+ ✓ tests/integration/erp-e2e.test.ts > LIVE MyCuRe -> adapter -> ERPNext end-to-end > L05 ERPNext webhooks flow back: the CRM links are marked synced by signed adapter events 1516ms
+ × tests/integration/erp-e2e.test.ts > LIVE MyCuRe -> adapter -> ERPNext end-to-end > L06 tenant isolation across the whole chain: workspace B lands in tenant-b and cannot see tenant-a 62ms
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+ FAIL  tests/integration/erp-e2e.test.ts > LIVE MyCuRe -> adapter -> ERPNext end-to-end > L06 tenant isolation across the whole chain: workspace B lands in tenant-b and cannot see tenant-a
+AssertionError: expected 200 to be 404 // Object.is equality
+- Expected
++ Received
+ Test Files  1 failed | 11 passed (12)
+      Tests  1 failed | 106 passed (107)
+
+## RUN 2 (after fixing the test data) — full suite, verbose
+ ✓ tests/integration/erp-e2e.test.ts > LIVE MyCuRe -> adapter -> ERPNext end-to-end > L01 status: configured, connected and the adapter accepts this workspace 26ms
+ ✓ tests/integration/erp-e2e.test.ts > LIVE MyCuRe -> adapter -> ERPNext end-to-end > L02 linking a CRM account creates a real ERPNext customer in tenant-a (idempotent) 31ms
+ ✓ tests/integration/erp-e2e.test.ts > LIVE MyCuRe -> adapter -> ERPNext end-to-end > L03 finance view returns real ERPNext receivables for the linked customer 28ms
+ ✓ tests/integration/erp-e2e.test.ts > LIVE MyCuRe -> adapter -> ERPNext end-to-end > L04 a won opportunity becomes a submitted ERPNext sales order 131ms
+ ✓ tests/integration/erp-e2e.test.ts > LIVE MyCuRe -> adapter -> ERPNext end-to-end > L05 ERPNext webhooks flow back: the CRM links are marked synced by signed adapter events 1518ms
+ ✓ tests/integration/erp-e2e.test.ts > LIVE MyCuRe -> adapter -> ERPNext end-to-end > L06 tenant isolation across the whole chain: workspace B lands in tenant-b and cannot see tenant-a 58ms
+ ✓ tests/integration/invitations.test.ts > workspace invitations > creating invitations > owner invites a rep: returns a one-time token and stores only its hash 21ms
+ ✓ tests/integration/invitations.test.ts > workspace invitations > creating invitations > enforces the role policy (no owner invites, admin cannot invite admin) 27ms
+ ✓ tests/integration/invitations.test.ts > workspace invitations > creating invitations > reps and viewers cannot create, list or manage invitations 28ms
+ ✓ tests/integration/invitations.test.ts > workspace invitations > creating invitations > rejects invalid input, unknown roles, existing members and duplicate pending invitations 14ms
+ ✓ tests/integration/invitations.test.ts > workspace invitations > creating invitations > admin cannot revoke or resend an admin invitation created by the owner 11ms
+ ✓ tests/integration/invitations.test.ts > workspace invitations > accepting invitations > a verified, matching user joins the invited workspace with the invited role — no new workspace 52ms
+ ✓ tests/integration/invitations.test.ts > workspace invitations > accepting invitations > the same token cannot be used twice (replay) 19ms
+ ✓ tests/integration/invitations.test.ts > workspace invitations > accepting invitations > rejects an email that does not match the invitation 12ms
+ ✓ tests/integration/invitations.test.ts > workspace invitations > accepting invitations > rejects an unverified email even when it matches 15ms
+ ✓ tests/integration/invitations.test.ts > workspace invitations > accepting invitations > rejects expired invitations 17ms
+ ✓ tests/integration/invitations.test.ts > workspace invitations > accepting invitations > an expired invitation is superseded when the same email is invited again 17ms
+ ✓ tests/integration/invitations.test.ts > workspace invitations > accepting invitations > rejects revoked invitations 19ms
+ ✓ tests/integration/invitations.test.ts > workspace invitations > accepting invitations > resend issues a fresh token and the previous link stops working 23ms
+ ✓ tests/integration/invitations.test.ts > workspace invitations > accepting invitations > does not silently move a user who already belongs to another workspace 18ms
+ ✓ tests/integration/invitations.test.ts > workspace invitations > accepting invitations > unknown or malformed tokens look identical and reveal nothing 7ms
+ ✓ tests/integration/invitations.test.ts > workspace invitations > accepting invitations > requires sign-in 3ms
+ ✓ tests/integration/invitations.test.ts > workspace invitations > tenant isolation > another workspace cannot see, revoke or resend these invitations 24ms
+ ✓ tests/integration/invitations.test.ts > workspace invitations > tenant isolation > an invitation cannot grant a role from a different workspace 4ms
+ ✓ tests/integration/invitations.test.ts > workspace invitations > audit trail > records creation, resend, revocation and acceptance without storing tokens 9ms
+ ✓ tests/integration/invitations.test.ts > workspace invitations > existing CRM onboarding still creates a separate workspace for a user with no invitation 29ms
+ ✓ tests/integration/customer360.test.ts > Release 2 — Customer 360 > unified timeline > merges interactions, commitments, tasks, opportunities and memories, newest first 16ms
+ ✓ tests/integration/customer360.test.ts > Release 2 — Customer 360 > unified timeline > shows opportunity stage changes from the audit history 12ms
+ ✓ tests/integration/customer360.test.ts > Release 2 — Customer 360 > unified timeline > filters by type, contact, opportunity and search text 31ms
+ ✓ tests/integration/customer360.test.ts > Release 2 — Customer 360 > unified timeline > rejects invalid filters 5ms
+ ✓ tests/integration/customer360.test.ts > Release 2 — Customer 360 > unified timeline > is readable by viewers and hidden from other tenants 9ms
+ ✓ tests/integration/customer360.test.ts > Release 2 — Customer 360 > stakeholders & relationships > lists stakeholders with engagement history 5ms
+ ✓ tests/integration/customer360.test.ts > Release 2 — Customer 360 > stakeholders & relationships > creates a directed relationship between two stakeholders 14ms
+ ✓ tests/integration/customer360.test.ts > Release 2 — Customer 360 > stakeholders & relationships > rejects duplicates, self-links and cross-account links 13ms
+ ✓ tests/integration/customer360.test.ts > Release 2 — Customer 360 > stakeholders & relationships > denies viewers and other tenants 9ms
+ ✓ tests/integration/customer360.test.ts > Release 2 — Customer 360 > stakeholders & relationships > edits a stakeholder and keeps a single primary contact 11ms
+ ✓ tests/integration/customer360.test.ts > Release 2 — Customer 360 > stakeholders & relationships > deletes a relationship 7ms
+ ✓ tests/integration/customer360.test.ts > Release 2 — Customer 360 > commitment ledger > stores AI-extracted promises as proposed, not open work 21ms
+ ✓ tests/integration/customer360.test.ts > Release 2 — Customer 360 > commitment ledger > confirms, completes (notes required) and reopens a commitment with audit records 26ms
+ ✓ tests/integration/customer360.test.ts > Release 2 — Customer 360 > commitment ledger > requires a reason to dismiss or cancel 15ms
+ ✓ tests/integration/customer360.test.ts > Release 2 — Customer 360 > commitment ledger > creates with contact/opportunity/owner links and edits title, due date and owner 26ms
+ ✓ tests/integration/customer360.test.ts > Release 2 — Customer 360 > commitment ledger > derives overdue status and owner names in the account 360 payload 11ms
+ ✓ tests/integration/customer360.test.ts > Release 2 — Customer 360 > commitment ledger > does not let another tenant touch the ledger 10ms
+ ✓ tests/integration/customer360.test.ts > Release 2 — Customer 360 > lists workspace members for owner pickers, tenant-scoped 3ms
+ ✓ tests/integration/erp-integration.test.ts > MyCuRe ⇄ ERP adapter integration > E01 refuses ERP actions when the server is not configured (503) and is invisible to the payload 22ms
+ ✓ tests/integration/erp-integration.test.ts > MyCuRe ⇄ ERP adapter integration > E02 enforces permissions: viewer cannot link or create orders; rep can link 29ms
+ ✓ tests/integration/erp-integration.test.ts > MyCuRe ⇄ ERP adapter integration > E03 is idempotent: a second link reuses the mapping; the adapter call carries a stable key 9ms
+ ✓ tests/integration/erp-integration.test.ts > MyCuRe ⇄ ERP adapter integration > E04 isolates tenants: workspace A cannot touch B records, and B calls carry only tenant-b 31ms
+ ✓ tests/integration/erp-integration.test.ts > MyCuRe ⇄ ERP adapter integration > E05 finance view reads receivables and invoices for the linked ERP customer 6ms
+ ✓ tests/integration/erp-integration.test.ts > MyCuRe ⇄ ERP adapter integration > E06 only a won opportunity becomes a sales order; creating it twice returns the same order 30ms
+ ✓ tests/integration/erp-integration.test.ts > MyCuRe ⇄ ERP adapter integration > E07 translates adapter errors: validation -> 422 with message; refused credentials -> 502 without detail 22ms
+ ✓ tests/integration/erp-integration.test.ts > MyCuRe ⇄ ERP adapter integration > E08 signed adapter events update the right workspace only; bad, stale and replayed events are refused 22ms
+ ✓ tests/integration/invitation-audit.test.ts > invitation audit is transactional > create: no invitation is stored and no link is issued when the audit insert fails 41ms
+ ✓ tests/integration/invitation-audit.test.ts > invitation audit is transactional > create: superseding an expired invitation is rolled back too 32ms
+ ✓ tests/integration/invitation-audit.test.ts > invitation audit is transactional > revoke: the invitation stays pending when the audit insert fails 43ms
+ ✓ tests/integration/invitation-audit.test.ts > invitation audit is transactional > resend: the old link keeps working and no new link is issued when the audit insert fails 37ms
+ ✓ tests/integration/invitation-audit.test.ts > invitation audit is transactional > failure logs never include query parameters, token hashes or plaintext tokens 14ms
+ ✓ tests/integration/invitation-audit.test.ts > invitation audit is transactional > acceptance is unchanged: it is audited and an audit failure rolls the join back 34ms
+ ✓ tests/integration/security.test.ts > authorisation & tenant isolation (Release 1) > rejects requests without a valid token 5ms
+ ✓ tests/integration/security.test.ts > authorisation & tenant isolation (Release 1) > lets a viewer read but not write 74ms
+ ✓ tests/integration/security.test.ts > authorisation & tenant isolation (Release 1) > blocks a rep from workspace administration but allows record work 18ms
+ ✓ tests/integration/security.test.ts > authorisation & tenant isolation (Release 1) > returns 404 for another tenant’s account across all account routes 28ms
+ ✓ tests/integration/security.test.ts > authorisation & tenant isolation (Release 1) > rejects linking records that belong to another tenant (IDOR) 27ms
+ ✓ tests/integration/security.test.ts > authorisation & tenant isolation (Release 1) > rejects linking a contact from a different account in the same tenant 9ms
+ ✓ tests/integration/security.test.ts > authorisation & tenant isolation (Release 1) > blocks new activity on archived accounts 32ms
+ ✓ tests/integration/security.test.ts > authorisation & tenant isolation (Release 1) > task edits no longer wipe completion time 25ms
+ ✓ tests/integration/migrations.test.ts > migrations > upgrades a pre-Release-2 database (created by `drizzle-kit push`) without losing data 146ms
+ ✓ tests/integration/migrations.test.ts > migrations > the 0001 migration itself can be re-run safely 9ms
+ ✓ tests/unit/invitations.test.ts > invitation role policy > owner can invite admin, manager, rep and viewer — never owner 1ms
+ ✓ tests/unit/invitations.test.ts > invitation role policy > admin can invite manager, rep and viewer only 0ms
+ ✓ tests/unit/invitations.test.ts > invitation role policy > other roles cannot invite anyone 0ms
+ ✓ tests/unit/invitations.test.ts > invitation tokens > are 256-bit, URL-safe and unique 3ms
+ ✓ tests/unit/invitations.test.ts > invitation tokens > are stored as a SHA-256 hash that does not contain the token 1ms
+ ✓ tests/unit/invitations.test.ts > invitation tokens > malformed tokens are rejected before any lookup 0ms
+ ✓ tests/unit/invitations.test.ts > invitation status and expiry > expires after 7 days 0ms
+ ✓ tests/unit/invitations.test.ts > invitation status and expiry > derives status with accepted > revoked > expired > pending 0ms
+ ✓ tests/unit/invitations.test.ts > email handling > normalises case and whitespace 0ms
+ ✓ tests/unit/invitations.test.ts > email handling > masks addresses shown to invitees 0ms
+ ✓ tests/unit/erpAdapterClient.test.ts > ERP adapter client configuration > is disabled when any setting is missing 1ms
+ ✓ tests/unit/erpAdapterClient.test.ts > ERP adapter client configuration > maps CRM workspaces to ERP tenants one-to-one, both directions 0ms
+ ✓ tests/unit/erpAdapterClient.test.ts > ERP adapter client configuration > refuses a map that gives one ERP tenant to two workspaces, or bad tenant ids 1ms
+ ✓ tests/unit/erpAdapterClient.test.ts > service token > is an HS256 JWT with the adapter audience, tenant, scope and a short lifetime 2ms
+ ✓ tests/unit/erpAdapterClient.test.ts > inbound event signature > accepts a fresh, correctly signed delivery 0ms
+ ✓ tests/unit/erpAdapterClient.test.ts > inbound event signature > rejects tampered bodies, wrong keys, stale or future timestamps and missing headers 0ms
+ ✓ tests/unit/timeline.test.ts > buildTimelineEvents > includes every source kind with lifecycle events 2ms
+ ✓ tests/unit/timeline.test.ts > buildTimelineEvents > ignores audit rows for opportunities not on this account 1ms
+ ✓ tests/unit/timeline.test.ts > buildTimelineEvents > labels provenance and actors 0ms
+ ✓ tests/unit/timeline.test.ts > buildTimelineEvents > inherits contact/opportunity links for memories from their interaction 0ms
+ ✓ tests/unit/timeline.test.ts > filterTimeline > sorts newest first 0ms
+ ✓ tests/unit/timeline.test.ts > filterTimeline > filters by kind 0ms
+ ✓ tests/unit/timeline.test.ts > filterTimeline > filters by contact and opportunity 0ms
+ ✓ tests/unit/timeline.test.ts > filterTimeline > searches title, body, source, actor and raw interaction text case-insensitively 0ms
+ ✓ tests/unit/timeline.test.ts > filterTimeline > limits results and reports truncation 0ms
+ ✓ tests/unit/permissions.test.ts > system roles > only use permissions from the catalogue 3ms
+ ✓ tests/unit/permissions.test.ts > system roles > viewer is read-only 0ms
+ ✓ tests/unit/permissions.test.ts > system roles > reps can work records but not administer the workspace 0ms
+ ✓ tests/unit/permissions.test.ts > system roles > owner has every permission 0ms
+ ✓ tests/unit/permissions.test.ts > system roles > denies when permissions are missing 0ms
+ ✓ tests/unit/ledger.test.ts > deriveCommitmentStatus > shows open and at-risk items past due as overdue 1ms
+ ✓ tests/unit/ledger.test.ts > deriveCommitmentStatus > does not mark items due today as overdue 0ms
+ ✓ tests/unit/ledger.test.ts > deriveCommitmentStatus > never marks proposed, completed or cancelled items overdue 0ms
+ ✓ tests/unit/ledger.test.ts > isOutstandingCommitment > excludes proposed (unreviewed AI) and closed commitments 0ms
+ ✓ tests/unit/ledger.test.ts > validateCommitmentTransition > lets a proposed commitment be confirmed or dismissed only 0ms
+ ✓ tests/unit/ledger.test.ts > validateCommitmentTransition > requires completion notes 0ms
+ ✓ tests/unit/ledger.test.ts > validateCommitmentTransition > requires a cancel reason 0ms
+ ✓ tests/unit/ledger.test.ts > validateCommitmentTransition > allows reopening completed or cancelled items 0ms
+ ✓ tests/unit/ledger.test.ts > validateCommitmentTransition > treats a no-op as valid 0ms
+ Test Files  12 passed (12)
+      Tests  107 passed (107)
+
+## RUN 2 live record ids
+{
+ "run": "mxuolkkf",
+ "erpCustomerA": "Deccan Precision Manufacturing (E2E A mxuolkkf)",
+ "erpSalesOrderA": "SAL-ORD-2026-00008",
+ "eventsReceivedA": [
+  "erp.event.customer.created",
+  "erp.event.customer.updated",
+  "erp.event.sales_order.submitted"
+ ],
+ "erpCustomerB": "Deccan Precision Manufacturing (E2E B mxuolkkf)"
+}

@@ -1,43 +1,43 @@
 [
   {
     "scenario": "N1 Retail: barcode scan resolves item",
-    "expected": "scan_barcode(201797691708) returns POC-MILK-144828",
-    "actual": "{'barcode': '201797691708', 'item_code': 'POC-MILK-144828', 'uom': None, 'has_batch_no': 1, 'has_serial_no': 0}",
+    "expected": "scan_barcode(201797700935) returns POC-MILK-172215",
+    "actual": "{'barcode': '201797700935', 'item_code': 'POC-MILK-172215', 'uom': None, 'has_batch_no': 1, 'has_serial_no': 0}",
     "status": "PASS",
     "evidence": ""
   },
   {
     "scenario": "N2 Retail: batch with expiry received",
     "expected": "Batch with expiry 2026-12-29 holds 50 in Stores",
-    "actual": "POC-B-144828 expiry=2026-12-29; MAT-STE-2026-00006; batch qty=50.0",
+    "actual": "POC-B-172215 expiry=2026-12-29; MAT-STE-2026-00007; batch qty=50.0",
     "status": "PASS",
     "evidence": ""
   },
   {
     "scenario": "N3 Retail: pricing rule discount applied",
     "expected": "List 2.00 less 10% = 1.80 per unit; 5 units = 9.00",
-    "actual": "ACC-SINV-2026-00016 price_list_rate=2.0 rate=1.8 pricing_rules=[\n \"PRLE-0005\"\n] total=9.0",
+    "actual": "ACC-SINV-2026-00018 price_list_rate=2.0 rate=1.8 pricing_rules=[\n \"PRLE-0006\"\n] total=9.0",
     "status": "PASS",
     "evidence": ""
   },
   {
     "scenario": "N4 Retail: POS sale updates stock and accounts",
     "expected": "3 units at 1.80 = 5.40 paid in cash; batch 50 -> 47; GL posted",
-    "actual": "ACC-SINV-2026-00017 total=5.4 paid=5.4 status=Paid; batch qty=47.0; GL accounts=['Cash - TBR', 'Cost of Goods Sold - TBR', 'Debtors - TBR', 'Sales - TBR', 'Stock In Hand - TBR']",
+    "actual": "ACC-SINV-2026-00019 total=5.4 paid=5.4 status=Paid; batch qty=47.0; GL accounts=['Cash - TBR', 'Cost of Goods Sold - TBR', 'Debtors - TBR', 'Sales - TBR', 'Stock In Hand - TBR']",
     "status": "PASS",
     "evidence": ""
   },
   {
     "scenario": "N5 Garage-style: service visit recorded",
     "expected": "Maintenance Visit with technician and work done, submitted",
-    "actual": "MAT-MVS-2026-00007 docstatus=1 status=Submitted",
+    "actual": "MAT-MVS-2026-00008 docstatus=1 status=Submitted",
     "status": "PASS",
     "evidence": ""
   },
   {
     "scenario": "N6 Garage-style: warranty/complaint claim",
     "expected": "Warranty Claim created, status Open",
-    "actual": "SER-WRN-2026-00005 status=Open",
+    "actual": "SER-WRN-2026-00006 status=Open",
     "status": "PASS",
     "evidence": ""
   }

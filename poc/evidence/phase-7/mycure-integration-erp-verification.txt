@@ -1,0 +1,30 @@
+# Independent check of the RUN 2 records, read directly from each ERPNext database (2026-12-19T17:20:30Z)
+== tenant-a
+name	mymark_ref
+Deccan Precision Manufacturing (E2E A mxuolkkf)	mycure-e2e-mxuolkkf-t1-account-1
+name	customer	docstatus	grand_total	mymark_ref
+SAL-ORD-2026-00008	Deccan Precision Manufacturing (E2E A mxuolkkf)	1	250.000000000	mycure-e2e-mxuolkkf-t1-opportunity-1
+== tenant-b
+name	mymark_ref
+Deccan Precision Manufacturing (E2E B mxuolkkf)	mycure-e2e-mxuolkkf-t2-account-5
+
+# Adapter audit log for the live run (/var/log/mymark-adapter/audit-e2e.jsonl): chain check and counts
+{
+ "chain": {
+  "ok": true,
+  "lines": 41,
+  "brokenAt": 0
+ },
+ "byActionOutcome": {
+  "item.list ok 200": 4,
+  "customer.create ok 201": 4,
+  "invoice.list ok 200": 2,
+  "invoice.ar_summary ok 200": 2,
+  "webhook.receive ok 202": 11,
+  "event.deliver ok 200": 6,
+  "sales_order.create ok 201": 2,
+  "customer.get ok 200": 4,
+  "event.deliver error 502": 5,
+  "customer.get rejected 404": 1
+ }
+}

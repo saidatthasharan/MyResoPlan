@@ -16,28 +16,28 @@
   {
     "scenario": "C2a Buyer drafts RFQ but cannot submit it",
     "expected": "Draft created; submit by Purchase User refused (ERPNext grants RFQ submit to Purchase Manager)",
-    "actual": "PUR-RFQ-2026-00009 created; submit -> HTTP 403 PermissionError",
+    "actual": "PUR-RFQ-2026-00010 created; submit -> HTTP 403 PermissionError",
     "status": "PASS",
     "evidence": ""
   },
   {
     "scenario": "C2b Manager submits RFQ",
     "expected": "RFQ for 100 units to 2 suppliers, submitted",
-    "actual": "PUR-RFQ-2026-00009 docstatus=1 suppliers=2",
+    "actual": "PUR-RFQ-2026-00010 docstatus=1 suppliers=2",
     "status": "PASS",
     "evidence": ""
   },
   {
     "scenario": "C3 Supplier quotations linked to RFQ",
     "expected": "Alpha 900, Beta 850, both linked to the RFQ",
-    "actual": "PUR-SQTN-2026-00015=900.0, PUR-SQTN-2026-00016=850.0",
+    "actual": "PUR-SQTN-2026-00017=900.0, PUR-SQTN-2026-00018=850.0",
     "status": "PASS",
     "evidence": ""
   },
   {
     "scenario": "C4a Purchase order from cheapest quotation",
     "expected": "PO to POC Supplier Beta for 850, workflow state Draft",
-    "actual": "PUR-ORD-2026-00010 supplier=POC Supplier Beta total=850.0 state=Draft",
+    "actual": "PUR-ORD-2026-00011 supplier=POC Supplier Beta total=850.0 state=Draft",
     "status": "PASS",
     "evidence": ""
   },
@@ -65,21 +65,21 @@
   {
     "scenario": "C5 Purchase receipt against PO (Stock User)",
     "expected": "100 received; PO 100% received; stock 100",
-    "actual": "MAT-PRE-2026-00012; PO per_received=100.0; stock qty=100.0",
+    "actual": "MAT-PRE-2026-00013; PO per_received=100.0; stock qty=100.0",
     "status": "PASS",
     "evidence": ""
   },
   {
     "scenario": "C6 PO, receipt and invoice reconcile",
     "expected": "PO = PR = PI = 850; PO 100% billed; invoice lines link PO and PR",
-    "actual": "PO=850.0 PR=850.0 PI=850.0 (ACC-PINV-2026-00015); per_billed=100.0; links_ok=True",
+    "actual": "PO=850.0 PR=850.0 PI=850.0 (ACC-PINV-2026-00017); per_billed=100.0; links_ok=True",
     "status": "PASS",
     "evidence": ""
   },
   {
     "scenario": "C7 Purchasing records via API (buyer key)",
     "expected": "PO readable with status and workflow state",
-    "actual": "[{'name': 'PUR-ORD-2026-00010', 'supplier': 'POC Supplier Beta', 'grand_total': 850.0, 'status': 'Completed', 'workflow_state': 'Approved'}]",
+    "actual": "[{'name': 'PUR-ORD-2026-00011', 'supplier': 'POC Supplier Beta', 'grand_total': 850.0, 'status': 'Completed', 'workflow_state': 'Approved'}]",
     "status": "PASS",
     "evidence": ""
   },

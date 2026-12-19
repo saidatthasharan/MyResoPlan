@@ -1,0 +1,23 @@
+# MyResoPlan regression after Phase 7 adapter provisioning (2026-12-19T17:23:02Z)
+# Site changes under test: mymark_ref custom fields, mymark.adapter users, 5 signed webhooks per tenant
+# Pre-Phase-7 baseline (docs/phase-6/checkpoint-report.md): domain 60/60, security 40/40, integration 4/4, native 6/6, extensions 6/7 (EDU-01), unproven 29/31
+
+accounting: 15/15 passed -> /home/user/mymark-erp-poc/MyResoPlan/poc/evidence/accounting/results.json
+inventory: 10/10 passed -> /home/user/mymark-erp-poc/MyResoPlan/poc/evidence/inventory/results.json
+procurement: 13/13 passed -> /home/user/mymark-erp-poc/MyResoPlan/poc/evidence/procurement/results.json
+manufacturing: 9/9 passed -> /home/user/mymark-erp-poc/MyResoPlan/poc/evidence/manufacturing/results.json
+hr: 13/13 passed -> /home/user/mymark-erp-poc/MyResoPlan/poc/evidence/hr/results.json
+security: 40/40 passed -> /home/user/mymark-erp-poc/MyResoPlan/poc/evidence/security/results.json
+integration: 4/4 passed -> /home/user/mymark-erp-poc/MyResoPlan/poc/evidence/integration/results.json
+native verticals: 6/6 passed -> /home/user/mymark-erp-poc/MyResoPlan/poc/evidence/fit-gap/native_results.json
+[FAIL] X2 Education: fee posting to accounts: ERROR HTTP 500: {'exception': 'MySQLdb.OperationalError: (1054, "Unknown column \'income_account\' in \'SELECT\'")', 'exc_type': 'OperationalError', 'exc': '["Traceback (most recent call last):\\n  File \\"apps/frappe/frappe/app.py\\", line 134, in appli
+extensions: 6/7 passed -> /home/user/mymark-erp-poc/MyResoPlan/poc/evidence/fit-gap/extensions_results.json
+unproven garage: 3/3 passed -> /home/user/mymark-erp-poc/MyResoPlan/poc/evidence/fit-gap/unproven_garage_results.json
+unproven hotel: 2/2 passed -> /home/user/mymark-erp-poc/MyResoPlan/poc/evidence/fit-gap/unproven_hotel_results.json
+unproven people management: 8/8 passed -> /home/user/mymark-erp-poc/MyResoPlan/poc/evidence/fit-gap/unproven_hr_results.json
+unproven manufacturing: 6/6 passed -> /home/user/mymark-erp-poc/MyResoPlan/poc/evidence/fit-gap/unproven_mfg_results.json
+[FAIL] R4 Offline POS available in ERPNext v16 (source check): 9 POS JS files scanned; matches={'navigator.onLine': 0, 'serviceWorker': 0, 'indexedDB': 0, 'localforage': 0, 'offline': 0}. No offline mode in v16 POS: every sale needs the server -> GAP confirmed
+unproven retail: 4/5 passed -> /home/user/mymark-erp-poc/MyResoPlan/poc/evidence/fit-gap/unproven_retail_results.json
+[FAIL] S4b Student report card PDF: no PDF: HTTP 417 ValidationError: frappe.exceptions.ValidationError: SQL functions are not allowed as strings in SELECT: count(student) as count. Use dict syntax like {'COUNT': '*'} instead.
+unproven school: 5/6 passed -> /home/user/mymark-erp-poc/MyResoPlan/poc/evidence/fit-gap/unproven_school_results.json
+unproven UI: 1/1 (run separately: test_unproven_ui.py, Playwright)

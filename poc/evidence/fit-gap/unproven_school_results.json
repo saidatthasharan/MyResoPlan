@@ -2,14 +2,14 @@
   {
     "scenario": "S1 Guardian record linked to student",
     "expected": "Student shows guardian as Mother",
-    "actual": "EDU-STU-2026-00010 guardians=[('EDU-GRD-2026-00002', 'Mother')]",
+    "actual": "EDU-STU-2026-00016 guardians=[('EDU-GRD-2026-00003', 'Mother')]",
     "status": "PASS",
     "evidence": ""
   },
   {
     "scenario": "S2 Admissions: applicant approved -> student created -> enrolled",
     "expected": "Approved applicant becomes a Student (linked) with a submitted Program Enrollment",
-    "actual": "POC Admissions 143911 -> EDU-APP-2026-00002 -> student EDU-STU-2026-00011 (student_applicant=EDU-APP-2026-00002) -> EDU-ENR-2026-00009 docstatus=1; applicant status now Admitted",
+    "actual": "POC Admissions 172234 -> EDU-APP-2026-00003 -> student EDU-STU-2026-00017 (student_applicant=EDU-APP-2026-00003) -> EDU-ENR-2026-00014 docstatus=1; applicant status now Admitted",
     "status": "PASS",
     "evidence": ""
   },
@@ -23,7 +23,7 @@
   {
     "scenario": "S4a Assessment result graded from grading scale",
     "expected": "Score 85/100 on A>=80 scale -> grade A",
-    "actual": "EDU-ASP-2026-00002 -> EDU-RES-2026-00002 total=85.0 grade=A",
+    "actual": "EDU-ASP-2026-00003 -> EDU-RES-2026-00003 total=85.0 grade=A",
     "status": "PASS",
     "evidence": ""
   },
@@ -37,7 +37,7 @@
   {
     "scenario": "S5 Online quiz taken by a student and recorded",
     "expected": "Student answers 1 of 2 correctly -> score 50, status Pass (passing 50); attempt stored as Quiz Activity",
-    "actual": "evaluate_quiz -> {'result': {'QUESTION-00011': True, 'QUESTION-00012': False}, 'score': 50.0, 'status': 'Pass'}; Quiz Activity=[{'name': 'EDU-QA-2026-00015', 'score': '50', 'status': 'Pass', 'activity_date': '2026-12-19 14:39:12.951230'}]",
+    "actual": "evaluate_quiz -> {'result': {'QUESTION-00026': True, 'QUESTION-00027': False}, 'score': 50.0, 'status': 'Pass'}; Quiz Activity=[{'name': 'EDU-QA-2026-00031', 'score': '50', 'status': 'Pass', 'activity_date': '2026-12-19 17:22:36.035002'}]",
     "status": "PASS",
     "evidence": ""
   }
