@@ -1,0 +1,14 @@
+{
+  "tool": "gitleaks 8.30.1",
+  "scope": "MyMark_CRM all branches (--log-opts=--all)",
+  "findings": [
+    {
+      "RuleID": "gcp-api-key",
+      "File": "firebase-applet-config.json",
+      "StartLine": 4,
+      "Commit": "803d8de565506a782d9fbbc61ee034e357a6a37e",
+      "Match": "REDACTED\""
+    }
+  ],
+  "verdict": "C-05: Firebase web API key (public by design; restrict in Google Cloud)"
+}

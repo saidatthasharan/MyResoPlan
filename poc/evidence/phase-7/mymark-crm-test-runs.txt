@@ -1,0 +1,5 @@
+MyMark_CRM test runs, 2026-12-19, Node v22.23.5, bun 1.4.4, PostgreSQL 16 (throwaway, scripts/test-db.sh)
+feat/workspace-invitations 1190022: install ok | tsc pass | unit 33 pass, 54 skipped (no DB) | integration 9 files, 87/87 pass | vite build pass (chunk > 500 kB warning)
+fix/crm-rbac-release-gate f41d73d: install ok | tsc pass | integration 5 files, 42/42 pass | build pass
+main 803d8de: install ok | tsc pass | no test suite | build pass
+bun audit (feat/workspace-invitations): 1 moderate (esbuild GHSA-67mh-4wv8-2f99, dev server)
