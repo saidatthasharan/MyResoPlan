@@ -44,7 +44,7 @@
   {
     "scenario": "T7 Shared Redis cache namespaced per site",
     "expected": "Keys prefixed with each site's DB name",
-    "actual": "1375 keys; A namespace present=True; B namespace present=True; unprefixed keys=1 ['assets_json']",
+    "actual": "1178 keys; A namespace present=True; B namespace present=True; unprefixed keys=1 ['assets_json']",
     "status": "PASS",
     "evidence": ""
   },
@@ -241,6 +241,34 @@
     "scenario": "H4 Old TLS versions refused",
     "expected": "TLS 1.1 refused, TLS 1.2 accepted",
     "actual": "{'-tls1_1': 'refused', '-tls1_2': 'handshake ok'}",
+    "status": "PASS",
+    "evidence": ""
+  },
+  {
+    "scenario": "H5 Static assets served by nginx with security headers",
+    "expected": "200, JavaScript content type, nosniff + HSTS present",
+    "actual": "/assets/frappe/dist/js/arrangement_editor.bundle.FYCWAYYE.js: HTTP 200 type=application/javascript nosniff=True hsts=True",
+    "status": "PASS",
+    "evidence": ""
+  },
+  {
+    "scenario": "H6 Path traversal through /assets and /files refused",
+    "expected": "No probe returns 200 or any config content",
+    "actual": "{'/assets../apps.txt': (404, 'clean'), '/assets/../apps.txt': (404, 'clean'), '/assets/%2e%2e/common_site_config.json': (404, 'clean'), '/assets/..%2fcommon_site_config.json': (404, 'clean'), '/files/../site_config.json': (404, 'clean'), '/files/%2e%2e/site_config.json': (404, 'clean')}",
+    "status": "PASS",
+    "evidence": ""
+  },
+  {
+    "scenario": "H7 Private file needs a login",
+    "expected": "Anonymous request for a private file is refused (403)",
+    "actual": "HTTP 403",
+    "status": "PASS",
+    "evidence": ""
+  },
+  {
+    "scenario": "H8 Web server account can read assets but not configs, private files or logs",
+    "expected": "asset readable; every other path denied",
+    "actual": "{'asset': 'readable', 'common_site_config': 'denied', 'site_config': 'denied', 'private dir': 'denied', 'logs': 'denied'}",
     "status": "PASS",
     "evidence": ""
   },

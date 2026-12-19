@@ -13,6 +13,10 @@ Scope: the POC sandbox only. Nothing is exposed to the internet, and nothing fro
 | Integration (signed webhooks, API v2) | 4/4 | **4/4** |
 | Phase 4 smoke tests | native 6/6, extensions 6/7 | native **6/6**, extensions **6/7** (same known upstream bug EDU-01) |
 
+**Update, unproven-features phase (same day).** Static assets were found to be missing (UI-01, row 15 below).
+After that fix the security suite has **40/40 PASS** (H5–H8 added for asset serving). The five-domain regression is
+**60/60** (`poc/evidence/full-run-20261219-145400.log`), integration 4/4, native 6/6, extensions 6/7 (EDU-01).
+
 The suite grew from 24 to 36 checks. New checks test the hardened edge:
 - HTTPS cookies, rate limiting, real client IP, IP spoofing.
 - 2FA behaviour, the `cmd=login` route.
@@ -52,6 +56,9 @@ All changes are configuration. No upstream ERPNext/Frappe/HRMS source file was e
 | 12 | HR Settings `prevent_self_leave_approval` 0→1 | site settings | SEC-04 |
 | 13 | Outgoing Email Account "POC Local Mail Sink" → test-only SMTP catcher on 127.0.0.1:2525 (writes to a local file, relays nothing) | site settings | needed for 2FA enrolment |
 | 14 | Backup encryption key copied to the separate secrets store (`/root/.mymark-poc/`, mode 600) | host | SEC-09 |
+| 15 | (unproven-features phase) nginx serves `/assets/` (alias, trailing slashes to avoid the alias traversal pattern) and `/files/` (site's public folder, `$host` limited to the allow-list), falling back to the app. Headers moved to `deploy/hardened/nginx-myresoplan-headers.conf` so every location sends them | nginx config | UI-01 (Desk and HR app were blank: every asset 404) |
+| 16 | `www-data` added to group `frappe` so nginx can read assets; `sites/*/private`, `logs`, `config` set to 700 so it still cannot read configs, private files or logs | file system | UI-01 without widening SEC-05 (proved by H8) |
+| 17 | Test mail catcher moved into the repo: `scripts/mailsink.py` (127.0.0.1:2525, writes to `/var/log/mymark-poc/mailsink.mbox`) | repo | reproducible 2FA/email tests |
 
 Before and after values: `poc/evidence/security/hardening-settings.json`.
 Pre-hardening copies of every changed config file: `/root/.mymark-poc/pre-hardening/`, kept for rollback,
@@ -75,7 +82,7 @@ per-site settings (rows 10–13).
 | SEC-09 backups unencrypted | Open | **Partly fixed** | C5, `backup-restore-hardened.json` | Key still also on the host (Frappe needs it). No off-host copy (no second host here). See SEC-15 |
 | SEC-10 restore loses encryption key | Open | **Fixed (runbook tested)** | `backup-restore-hardened.json`: source API key 401 → 200 after key restore | Runbook step must be followed (§6) |
 | SEC-11 dependency advisories | Open | Open | Phase 5 §8 | Needs upstream releases; re-audit each upgrade |
-| SEC-12 security headers / CSP | Open | **Partly fixed** | H1 | Full Content-Security-Policy not designed (Desk uses inline scripts) |
+| SEC-12 security headers / CSP | Open | **Partly fixed** | H1, H5 | Full Content-Security-Policy not designed (Desk uses inline scripts) |
 | SEC-13 cookie / session lifetime | Open | **Fixed** | U5 (HttpOnly, Secure, SameSite, Max-Age 43200 = 12 h) | — |
 | SEC-14 76 guest endpoints | Open | Open | S3 | Needs a one-by-one review before public exposure |
 | **SEC-15** (new) | — | **Open** | `backup-restore-hardened.json` | With `encrypt_backup=1` the config backup (`*-site_config_backup-enc.json`) is **plain JSON** with the DB password and encryption key, despite its name. Do not copy it off-host as-is; encrypt it separately or keep it in the secrets store |
@@ -104,7 +111,12 @@ Totals after hardening:
 
 ## 6. Runbook (hardened POC)
 
-**Start.** Run as root. `/run` is cleared on reboot, so the socket directory is recreated each time:
+**Start.** Run as root. After a container restart MariaDB is down too, and `/run` is cleared, so the socket
+directory is recreated each time:
+
+```bash
+service mariadb start
+```
 
 ```bash
 mkdir -p /run/frappe && chown frappe:www-data /run/frappe && chmod 2750 /run/frappe
@@ -117,6 +129,16 @@ su - frappe -c 'cd ~/frappe-bench && export PATH=/home/frappe/.local/bin:$PATH &
 ```bash
 nginx
 ```
+
+Test mail catcher (needed for 2FA enrolment and booking-confirmation emails). It needs Python with `aiosmtpd`;
+in this sandbox that is the scratchpad virtual environment:
+
+```bash
+(setsid nohup <python-with-aiosmtpd> /home/user/mymark-erp-poc/MyResoPlan/scripts/mailsink.py > /var/log/mymark-poc/mailsink.log 2>&1 &)
+```
+
+After installing a new app into the bench, restart honcho. Running workers do not pick up newly installed Python
+packages. `ext-test` is not in the nginx allow-list on purpose; it is reached on 127.0.0.1:8000 with a Host header.
 
 **Stop:**
 
@@ -153,3 +175,5 @@ nginx -s quit
 - Supervisor/systemd units: the POC uses honcho with the same process list.
 - Monitoring and alerting on failed logins.
 - External penetration test.
+- `ext-test` now also has frappe/webshop and frappe/payments (unproven-features phase). They are installed on that
+  throwaway site only, and their guest endpoints are not part of the SEC-14 count or review.

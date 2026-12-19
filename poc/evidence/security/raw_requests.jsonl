@@ -72,3 +72,25 @@
 {"test": "U9", "detail": {"status": 200, "keys": ["tmp_id", "verification"], "wrong_otp_status": 401, "wrong_otp_body": "{\"message\":\"Incorrect Verification code\",\"exc_type\":\"AuthenticationError\"}", "setup_emails_to_user": 1}}
 {"test": "U11", "detail": {"before": 200, "codes": [401, 401, 401, 401, 401, 401, 401, 401, 401, 401, 401], "right_after": 500, "after_62s": 200}}
 {"test": "S3", "detail": {"guest_whitelisted_count": 76}}
+{"test": "T1", "detail": {"status": 401, "body": "{\"exc_type\":\"AuthenticationError\"}"}}
+{"test": "T2", "detail": {"status": 401, "body": "{\"exc_type\":\"AuthenticationError\"}"}}
+{"test": "T4", "detail": {"unknown host": [404, false], "traversal header": [500, false], "traversal header 2": [500, false]}}
+{"test": "T5", "detail": {"cross_db_rc": 1, "cross_db_err": "--------------\nSELECT name FROM `<dbB>`.`tabCompany`\n--------------\n\nERROR 1142 (42000) at line 1: SELECT co", "own_db_rows": "Tenant A Manufacturing Ltd"}}
+{"test": "T6", "detail": {"B key on B": 200, "A key on A host": 403, "A key on B host": 401, "no auth on B host": 403}}
+{"test": "T7", "detail": {"keys": 1189, "prefix_count": 5, "has_A": true, "has_B": true, "unprefixed_sample": ["assets_json"]}}
+{"test": "U6b", "detail": {"attacker_statuses": [401, 401, 401, 401, 401, 500, 429, 500, 429, 500, 429, 500, 429, 500, 429, 500], "after": 500, "body": "{\"exc_type\":\"SecurityException\",\"_server_messages\":\"[\\\"{\\\\\\\"message\\\\\\\":\\\\\\\"Your account has been locked and will resume after 60 seconds\\\\\\\",\\\\\\\"as_table\\\\\\\":f"}}
+{"test": "U7", "detail": {"status": 200, "body": "{\"message\":\"Logged In\",\"home_page\":\"desk\",\"full_name\":\"Bystander\"}"}}
+{"test": "U9", "detail": {"status": 200, "keys": ["tmp_id", "verification"], "wrong_otp_status": 401, "wrong_otp_body": "{\"message\":\"Incorrect Verification code\",\"exc_type\":\"AuthenticationError\"}", "setup_emails_to_user": 1}}
+{"test": "U11", "detail": {"before": 200, "codes": [401, 401, 401, 401, 401, 401, 401, 401, 401, 401, 401], "right_after": 500, "after_62s": 200}}
+{"test": "S3", "detail": {"guest_whitelisted_count": 76}}
+{"test": "T1", "detail": {"status": 401, "body": "{\"exc_type\":\"AuthenticationError\"}"}}
+{"test": "T2", "detail": {"status": 401, "body": "{\"exc_type\":\"AuthenticationError\"}"}}
+{"test": "T4", "detail": {"unknown host": [404, false], "traversal header": [500, false], "traversal header 2": [500, false]}}
+{"test": "T5", "detail": {"cross_db_rc": 1, "cross_db_err": "--------------\nSELECT name FROM `<dbB>`.`tabCompany`\n--------------\n\nERROR 1142 (42000) at line 1: SELECT co", "own_db_rows": "Tenant A Manufacturing Ltd"}}
+{"test": "T6", "detail": {"B key on B": 200, "A key on A host": 403, "A key on B host": 401, "no auth on B host": 403}}
+{"test": "T7", "detail": {"keys": 1178, "prefix_count": 5, "has_A": true, "has_B": true, "unprefixed_sample": ["assets_json"]}}
+{"test": "U6b", "detail": {"attacker_statuses": [401, 401, 401, 401, 401, 500, 429, 500, 429, 500, 429, 500, 429, 500, 429, 500], "after": 500, "body": "{\"exc_type\":\"SecurityException\",\"_server_messages\":\"[\\\"{\\\\\\\"message\\\\\\\":\\\\\\\"Your account has been locked and will resume after 60 seconds\\\\\\\",\\\\\\\"as_table\\\\\\\":f"}}
+{"test": "U7", "detail": {"status": 200, "body": "{\"message\":\"Logged In\",\"home_page\":\"desk\",\"full_name\":\"Bystander\"}"}}
+{"test": "U9", "detail": {"status": 200, "keys": ["tmp_id", "verification"], "wrong_otp_status": 401, "wrong_otp_body": "{\"message\":\"Incorrect Verification code\",\"exc_type\":\"AuthenticationError\"}", "setup_emails_to_user": 1}}
+{"test": "U11", "detail": {"before": 200, "codes": [401, 401, 401, 401, 401, 401, 401, 401, 401, 401, 401], "right_after": 500, "after_62s": 200}}
+{"test": "S3", "detail": {"guest_whitelisted_count": 76}}

@@ -360,6 +360,31 @@ for v in ("-tls1_1", "-tls1_2"):
 	q = subprocess.run(["openssl", "s_client", v, "-connect", "127.0.0.1:443", "-servername", "tenant-a.localhost"], input="", capture_output=True, text=True, timeout=30)
 	tls[v] = "handshake ok" if "BEGIN CERTIFICATE" in q.stdout or "Cipher is" in q.stdout and "(NONE)" not in q.stdout else "refused"
 R.record("H4 Old TLS versions refused", "TLS 1.1 refused, TLS 1.2 accepted", f"{tls}", tls["-tls1_1"] == "refused" and tls["-tls1_2"] == "handshake ok")
+
+# H5-H8 added with the static-asset fix (unproven-features phase): nginx now serves /assets and /files itself
+import os as _os
+js = sorted(f for f in _os.listdir("/home/frappe/frappe-bench/sites/assets/frappe/dist/js") if f.endswith(".js"))[0]
+st, _, h = edge(f"/assets/frappe/dist/js/{js}", "tenant-a.localhost")
+R.record("H5 Static assets served by nginx with security headers", "200, JavaScript content type, nosniff + HSTS present",
+	f"/assets/frappe/dist/js/{js}: HTTP {st} type={h.get('content-type')} nosniff={'x-content-type-options' in h} hsts={'strict-transport-security' in h}",
+	st == 200 and "javascript" in (h.get("content-type") or "") and "x-content-type-options" in h and "strict-transport-security" in h)
+probes = ["/assets../apps.txt", "/assets/../apps.txt", "/assets/%2e%2e/common_site_config.json", "/assets/..%2fcommon_site_config.json",
+	"/files/../site_config.json", "/files/%2e%2e/site_config.json"]
+res = {}
+for pth in probes:
+	st, body, _ = edge(pth, "tenant-a.localhost")
+	res[pth] = (st, "LEAK" if ("redis" in body or "db_password" in body or "db_name" in body) else "clean")
+R.record("H6 Path traversal through /assets and /files refused", "No probe returns 200 or any config content",
+	f"{res}", all(v[0] != 200 and v[1] == "clean" for v in res.values()))
+st, _, _ = edge("/private/files/poc-restore-check.txt", "tenant-a.localhost")
+R.record("H7 Private file needs a login", "Anonymous request for a private file is refused (403)", f"HTTP {st}", st == 403)
+www = {}
+for label, path in (("asset", f"/home/frappe/frappe-bench/sites/assets/frappe/dist/js/{js}"), ("common_site_config", "/home/frappe/frappe-bench/sites/common_site_config.json"),
+		("site_config", "/home/frappe/frappe-bench/sites/tenant-a.localhost/site_config.json"), ("private dir", "/home/frappe/frappe-bench/sites/tenant-a.localhost/private/files/poc-restore-check.txt"),
+		("logs", "/home/frappe/frappe-bench/logs/bench-start.log")):
+	www[label] = "readable" if subprocess.run(["su", "-s", "/bin/sh", "www-data", "-c", f"test -r '{path}'"]).returncode == 0 else "denied"
+R.record("H8 Web server account can read assets but not configs, private files or logs", "asset readable; every other path denied",
+	f"{www}", www["asset"] == "readable" and all(v == "denied" for k, v in www.items() if k != "asset"))
 st, body, _ = edge("/api/resource/Company", "tenant-a.localhost", {**tokA(), "X-Frappe-Site-Name": "tenant-b.localhost"})
 R.record("T8 Client-supplied site header overwritten at the edge", "Request to tenant-a host with header naming tenant-b is served as tenant-a",
 	f"HTTP {st}; body={body[:80]}", st == 200 and "Tenant A" in body)
