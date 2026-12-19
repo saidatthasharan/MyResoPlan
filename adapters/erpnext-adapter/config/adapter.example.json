@@ -24,8 +24,8 @@
     }
   },
   "clients": {
-    "mycure": {
-      "secretRef": "file:client-mycure.key",
+    "mycure-poc": {
+      "secretRefs": ["file:client-mycure-poc.key"],
       "scopes": ["customers:read", "customers:write", "items:read", "sales-orders:read", "sales-orders:write", "invoices:read", "reports:run", "events:read"],
       "tenants": ["tenant-a", "tenant-b"]
     }

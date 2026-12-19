@@ -285,3 +285,12 @@ test("T16 audit log: every request recorded, chain intact, no tokens or secrets 
     writeFileSync(path.join(process.env.ADAPTER_EVIDENCE_DIR, "adapter-audit-summary.json"), JSON.stringify(summary, null, 1) + "\n");
   }
 });
+
+test("T17 key rotation: old and new keys work during overlap; a retired key is refused", async () => {
+  const p = "/erp/v1/customers?limit=1";
+  assert.equal((await h.call("GET", p, { token: h.token("test-rotation:old", "tenant-a", "customers:read") })).status, 200);
+  assert.equal((await h.call("GET", p, { token: h.token("test-rotation", "tenant-a", "customers:read") })).status, 200);
+  const retired = await h.call("GET", p, { token: h.token("test-rotation:retired", "tenant-a", "customers:read") });
+  assert.equal(retired.status, 401);
+  assert.equal(retired.json.error.details.reason, "bad token signature");
+});

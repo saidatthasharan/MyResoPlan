@@ -44,6 +44,9 @@ export async function startHarness(): Promise<Harness> {
     mycure: ensureKey("client-mycure.key"),
     probe: ensureKey("client-test-probe.key"),
     readonlyA: ensureKey("client-test-readonly-a.key"),
+    rotNew: ensureKey("client-test-rotation-new.key"),
+    rotOld: ensureKey("client-test-rotation-old.key"),
+    rotRetired: ensureKey("client-test-rotation-retired.key"),
     subscriber: ensureKey("subscriber-test.key"),
   };
   const received: Received[] = [];
@@ -85,16 +88,18 @@ export async function startHarness(): Promise<Harness> {
       "tenant-badtls": { ...tenant("a"), caFile: undefined },
     },
     clients: {
-      mycure: { secretRef: "file:client-mycure.key", scopes: ALL_SCOPES, tenants: ["tenant-a", "tenant-b", "tenant-down", "tenant-badtls"] },
-      "test-probe": { secretRef: "file:client-test-probe.key", scopes: ["customers:read"], tenants: ["tenant-a"] },
-      "test-readonly-a": { secretRef: "file:client-test-readonly-a.key", scopes: ["customers:read", "items:read"], tenants: ["tenant-a"] },
+      mycure: { secretRefs: ["file:client-mycure.key"], scopes: ALL_SCOPES, tenants: ["tenant-a", "tenant-b", "tenant-down", "tenant-badtls"] },
+      "test-probe": { secretRefs: ["file:client-test-probe.key"], scopes: ["customers:read"], tenants: ["tenant-a"] },
+      "test-readonly-a": { secretRefs: ["file:client-test-readonly-a.key"], scopes: ["customers:read", "items:read"], tenants: ["tenant-a"] },
+      // Rotation overlap: old and new keys both active; the retired key is no longer listed.
+      "test-rotation": { secretRefs: ["file:client-test-rotation-old.key", "file:client-test-rotation-new.key"], scopes: ["customers:read"], tenants: ["tenant-a"] },
     },
     subscribers: [{ url: `http://127.0.0.1:${subPort}/events`, secretRef: "file:subscriber-test.key", tenants: ["tenant-a"] }],
   });
   const app = createAdapter(cfg);
   await new Promise<void>((r) => app.server.listen(PORT, "127.0.0.1", r));
   const base = `http://127.0.0.1:${PORT}`;
-  const secretFor: Record<string, string> = { mycure: keys.mycure, "test-probe": keys.probe, "test-readonly-a": keys.readonlyA };
+  const secretFor: Record<string, string> = { mycure: keys.mycure, "test-probe": keys.probe, "test-readonly-a": keys.readonlyA, "test-rotation": keys.rotNew, "test-rotation:old": keys.rotOld, "test-rotation:retired": keys.rotRetired };
 
   return {
     app,
@@ -102,7 +107,7 @@ export async function startHarness(): Promise<Harness> {
     auditPath,
     received,
     token(client, tenantId, scope = ALL_SCOPES.join(" "), ttl = 120) {
-      return signServiceToken(secretFor[client] as string, client, { aud: "mymark-erp-adapter", tenant_id: tenantId, scope, sub: "it-user-1" }, ttl);
+      return signServiceToken(secretFor[client] as string, client.split(":")[0] as string, { aud: "mymark-erp-adapter", tenant_id: tenantId, scope, sub: "it-user-1" }, ttl);
     },
     call(method, p, opts = {}) {
       return new Promise((resolve, reject) => {

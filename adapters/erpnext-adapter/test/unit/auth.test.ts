@@ -4,7 +4,7 @@ import { createHmac } from "node:crypto";
 import { signServiceToken, verifyServiceToken, AuthError } from "../../src/auth.ts";
 
 const SECRET = "unit-test-secret-not-real-0123456789";
-const keys = { c1: { secret: SECRET, scopes: ["customers:read", "customers:write"], tenants: ["tenant-a"] } };
+const keys = { c1: { secrets: [SECRET], scopes: ["customers:read", "customers:write"], tenants: ["tenant-a"] } };
 const lookup = (k: string) => (keys as Record<string, (typeof keys)["c1"]>)[k];
 const opts = { audience: "mymark-erp-adapter", maxTtlSec: 300 };
 const good = (over: Record<string, unknown> = {}) =>
@@ -66,4 +66,15 @@ test("expired, future-dated and over-long tokens are refused", () => {
 test("tenant and scope outside the client's grant are refused (403)", () => {
   assert.match(reason(() => verifyServiceToken(`Bearer ${good({ tenant_id: "tenant-b" })}`, lookup, opts)), /^403 client is not allowed/);
   assert.match(reason(() => verifyServiceToken(`Bearer ${good({ scope: "reports:run" })}`, lookup, opts)), /^403 scope reports:run/);
+});
+
+test("key rotation: every active key verifies; a removed key is refused", () => {
+  const OLD = "old-rotation-key-000000000000000000";
+  const NEW = "new-rotation-key-000000000000000000";
+  const claims = { aud: "mymark-erp-adapter", tenant_id: "tenant-a", scope: "customers:read" };
+  const overlap = (k: string) => (k === "c1" ? { secrets: [OLD, NEW], scopes: ["customers:read"], tenants: ["tenant-a"] } : undefined);
+  const after = (k: string) => (k === "c1" ? { secrets: [NEW], scopes: ["customers:read"], tenants: ["tenant-a"] } : undefined);
+  assert.equal(verifyServiceToken(`Bearer ${signServiceToken(OLD, "c1", claims)}`, overlap, opts).clientId, "c1");
+  assert.equal(verifyServiceToken(`Bearer ${signServiceToken(NEW, "c1", claims)}`, overlap, opts).clientId, "c1");
+  assert.match(reason(() => verifyServiceToken(`Bearer ${signServiceToken(OLD, "c1", claims)}`, after, opts)), /^401 bad token signature/);
 });

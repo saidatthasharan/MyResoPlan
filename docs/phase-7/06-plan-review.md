@@ -73,8 +73,8 @@ The gaps already recorded also stand: G1 (single instance), G3 (the Accounts Use
 | Checkpoint | Work | Acceptance criteria | Size |
 |---|---|---|---|
 | CP0 (owner) | Make both repositories private. Restrict the GCP key. Decide D1 and D5. Approve R1 and R2. | Anonymous API returns 404; decisions recorded | — |
-| CP1 | Fix R1: link to an existing ERP customer | Linking with an `erpCustomerId` that exists in the tenant stores the link and creates nothing. An ID from another tenant returns 404. Tests: adapter and CRM integration, plus one live run. | Small |
-| CP2 | Fix R2, short term: a separate client key per environment, plus documented rotation. Fix G3: a custom read-only "MyMark Adapter" role in ERPNext, made through site configuration. | Old key refused after rotation. Adapter tests 16/16 pass with the narrower role. | Small |
+| CP1 ✅ done 2026-12-19 | Fix R1: link to an existing ERP customer | Linking with an `erpCustomerId` that exists in the tenant stores the link and creates nothing. An ID from another tenant returns 404. Tests: adapter and CRM integration, plus one live run. | Small |
+| CP2: R2 ✅ done 2026-12-19; G3 not started | Fix R2, short term: a separate client key per environment, plus documented rotation. Fix G3: a custom read-only "MyMark Adapter" role in ERPNext, made through site configuration. | Old key refused after rotation. Adapter tests 16/16 pass with the narrower role. | Small |
 | CP3 | Fix G6: a durable outbox in the adapter (for example SQLite or Postgres), with retry | Events created while the CRM is down are delivered once it is back (test: stop the receiver, then restart it). | Medium |
 | CP4 | Merge (owner): D1, then PR #7 | CI green on `main` | — |
 | Later | R3, R4, a UI, asymmetric keys | Defined when scheduled | — |
@@ -86,3 +86,12 @@ The gaps already recorded also stand: G1 (single instance), G3 (the Accounts Use
 - Phase 8, and connectors to third-party ERP or CRM systems.
 - Production deployment.
 - Distributing anything derived from ERPNext.
+
+## 8. Results for R1 and R2 (approved 2026-12-19)
+
+| Fix | What changed | Result | Evidence |
+|---|---|---|---|
+| R1 | CRM: the link request takes an optional `erpCustomerId`, so an account can be linked to an existing ERP customer; also new `GET /erp/customers`. The adapter needed no change. | CRM 109/109. Live test L07 linked the existing customer "POC Customer A1" (8 invoices, 32,000 outstanding) and created nothing. tenant-b gets 404 for it. | `poc/evidence/phase-7/r1-r2-test-runs.txt` |
+| R2 | Adapter: up to 3 active keys per client (`secretRefs`), so keys can be rotated with no downtime. This environment now uses its own client, `mycure-poc`, with a new key. Rotation runbook in the adapter README. | Adapter unit 15/15 and live 17/17 (T17 tests rotation). The old shared key is refused (401). | same |
+
+Not done: G3 (narrower ERPNext role). It changes ERPNext site configuration, which needs a full regression run, so it waits for a separate go-ahead. The rest of R2 (asymmetric keys or mTLS) remains a later item.

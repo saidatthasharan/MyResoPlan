@@ -1,0 +1,46 @@
+# Phase 7 R1 + R2 evidence (2026-12-19T17:50:07Z)
+# Adapter: typecheck OK; unit 15/15; live integration 17/17 (T17 = key rotation)
+# CRM: branch claude/mycure-erp-adapter-integration @1fdfb69; vitest 109/109 incl. E09 + live L07
+
+## Old shared key refused by the adapter (R2), new per-environment key accepted
+client=mycure key=client-mycure.key: HTTP 401 unknown client
+client=mycure-poc key=client-mycure.key: HTTP 401 bad token signature
+client=mycure-poc key=client-mycure-poc.key: HTTP 200 
+
+## CRM run (verbose, ERP tests)
+ ✓ tests/integration/erp-e2e.test.ts > LIVE MyCuRe -> adapter -> ERPNext end-to-end > L01 status: configured, connected and the adapter accepts this workspace 51ms
+ ✓ tests/integration/erp-e2e.test.ts > LIVE MyCuRe -> adapter -> ERPNext end-to-end > L02 linking a CRM account creates a real ERPNext customer in tenant-a (idempotent) 50ms
+ ✓ tests/integration/erp-e2e.test.ts > LIVE MyCuRe -> adapter -> ERPNext end-to-end > L03 finance view returns real ERPNext receivables for the linked customer 38ms
+ ✓ tests/integration/erp-e2e.test.ts > LIVE MyCuRe -> adapter -> ERPNext end-to-end > L04 a won opportunity becomes a submitted ERPNext sales order 179ms
+ ✓ tests/integration/erp-e2e.test.ts > LIVE MyCuRe -> adapter -> ERPNext end-to-end > L05 ERPNext webhooks flow back: the CRM links are marked synced by signed adapter events 1515ms
+ ✓ tests/integration/erp-e2e.test.ts > LIVE MyCuRe -> adapter -> ERPNext end-to-end > L06 tenant isolation across the whole chain: workspace B lands in tenant-b and cannot see tenant-a 53ms
+ ✓ tests/integration/erp-e2e.test.ts > LIVE MyCuRe -> adapter -> ERPNext end-to-end > L07 R1 live: link to an EXISTING ERPNext customer with real invoices; tenant-b cannot link it 66ms
+ ✓ tests/integration/erp-integration.test.ts > MyCuRe ⇄ ERP adapter integration > E01 refuses ERP actions when the server is not configured (503) and is invisible to the payload 29ms
+ ✓ tests/integration/erp-integration.test.ts > MyCuRe ⇄ ERP adapter integration > E02 enforces permissions: viewer cannot link or create orders; rep can link 31ms
+ ✓ tests/integration/erp-integration.test.ts > MyCuRe ⇄ ERP adapter integration > E03 is idempotent: a second link reuses the mapping; the adapter call carries a stable key 16ms
+ ✓ tests/integration/erp-integration.test.ts > MyCuRe ⇄ ERP adapter integration > E04 isolates tenants: workspace A cannot touch B records, and B calls carry only tenant-b 35ms
+ ✓ tests/integration/erp-integration.test.ts > MyCuRe ⇄ ERP adapter integration > E05 finance view reads receivables and invoices for the linked ERP customer 8ms
+ ✓ tests/integration/erp-integration.test.ts > MyCuRe ⇄ ERP adapter integration > E06 only a won opportunity becomes a sales order; creating it twice returns the same order 41ms
+ ✓ tests/integration/erp-integration.test.ts > MyCuRe ⇄ ERP adapter integration > E07 translates adapter errors: validation -> 422 with message; refused credentials -> 502 without detail 31ms
+ ✓ tests/integration/erp-integration.test.ts > MyCuRe ⇄ ERP adapter integration > E08 signed adapter events update the right workspace only; bad, stale and replayed events are refused 26ms
+ ✓ tests/integration/erp-integration.test.ts > MyCuRe ⇄ ERP adapter integration > E09 links an account to an EXISTING ERP customer (R1): no duplicate created, one ERP customer per account, tenant-checked 66ms
+ Test Files  12 passed (12)
+      Tests  109 passed (109)
+
+## Live record ids
+{
+ "run": "mxupootj",
+ "erpCustomerA": "Deccan Precision Manufacturing (E2E A mxupootj)",
+ "erpSalesOrderA": "SAL-ORD-2026-00011",
+ "eventsReceivedA": [
+  "erp.event.customer.created",
+  "erp.event.customer.updated",
+  "erp.event.sales_order.submitted"
+ ],
+ "erpCustomerB": "Deccan Precision Manufacturing (E2E B mxupootj)",
+ "existingCustomerLinkA": {
+  "erpCustomerId": "POC Customer A1",
+  "outstanding": 32000,
+  "invoices": 8
+ }
+}

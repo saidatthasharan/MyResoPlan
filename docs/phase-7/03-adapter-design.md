@@ -84,7 +84,7 @@ All of these are site configuration, made with the REST API by `adapters/erpnext
 | G1 | The rate-limit buckets, report runs, replay set and event feed are held in memory: one instance only, and they are lost on restart. | Use a shared store (Redis or Postgres) for buckets, runs, the dedupe set and an event outbox. |
 | G2 | The adapter itself listens over plain HTTP on 127.0.0.1. | Put it behind TLS or mTLS at the gateway, or terminate TLS in the process. |
 | G3 | Accounts User is broader than needed: it can create invoices and journals. It is required only for the AR Summary report. | Create a custom "MyMark Adapter" role with read-only permissions on the documents and reports used. |
-| G4 | Service tokens use a shared secret (HS256). | Move to asymmetric keys (EdDSA/RS256 with JWKS) or mTLS so the adapter holds no signing secret. Add key rotation (several active `kid`s). |
+| G4 | Service tokens use a shared secret (HS256). Partly fixed on 2026-12-19: one client and key per environment, and key rotation with up to 3 active keys (test T17). | Move to asymmetric keys (EdDSA/RS256 with JWKS) or mTLS so the adapter holds no signing secret. Add key rotation (several active `kid`s). |
 | G5 | A `jti` can be reused within a token's lifetime of up to 5 minutes. | Add a short-lived `jti` deny-list if single-use tokens are required. |
 | G6 | Events reach subscribers at least once, with 3 retries and then a logged failure; nothing is stored durably. | Add a durable outbox and a dead-letter queue. Subscribers deduplicate on `X-MyMark-Event-Id`. |
 | G7 | No OpenAPI file yet; §3 is the contract. | Generate OpenAPI from the zod schemas. |

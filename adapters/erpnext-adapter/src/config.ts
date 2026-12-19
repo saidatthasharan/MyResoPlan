@@ -25,8 +25,12 @@ const TenantSchema = z.strictObject({
 });
 
 const ClientSchema = z.strictObject({
-  /** HS256 key used to verify this client's service tokens. */
-  secretRef: ref,
+  /**
+   * HS256 key(s) that verify this client's service tokens. Up to 3 may be active at once, so a key is
+   * rotated without downtime: add the new ref, move the client to it, then remove the old ref.
+   * Use a separate client id (and key) per environment, e.g. "mycure-staging" and "mycure-prod".
+   */
+  secretRefs: z.array(ref).min(1).max(3),
   scopes: z.array(z.string().regex(/^[a-z-]+:(read|write|run)$/)).min(1),
   /** Tenants this client may act for. A request still names exactly one tenant, in the verified token. */
   tenants: z.array(z.string()).min(1),

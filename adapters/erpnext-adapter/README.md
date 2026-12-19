@@ -63,3 +63,16 @@ npm run test:integration
 ```
 
 Never put secret values into the config file or the repository.
+
+## Client keys: one per environment, and how to rotate
+
+Give each environment its own client ID and key, for example `mycure-staging` and `mycure-prod`. A leaked staging key then cannot reach production tenants. Each client also lists the only tenants it may act for.
+
+To rotate a key with no downtime:
+
+1. Create the new key file in the secrets directory (mode 600).
+2. Add the new key to the client's `secretRefs` list, keeping the old one, then restart the adapter. Both keys are now accepted.
+3. Switch the calling product to the new key (MyCuRe reads it from `ERP_ADAPTER_SIGNING_KEY`).
+4. Remove the old key from `secretRefs`, restart the adapter, and delete the old key file. Tokens signed with the old key are now refused with 401. Integration test T17 checks this.
+
+At most 3 keys can be active per client.

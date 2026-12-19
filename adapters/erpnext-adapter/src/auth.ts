@@ -22,7 +22,7 @@ export interface VerifiedToken {
 }
 
 export interface KeyLookup {
-  (kid: string): { secret: string; scopes: string[]; tenants: string[] } | undefined;
+  (kid: string): { secrets: string[]; scopes: string[]; tenants: string[] } | undefined;
 }
 
 const b64url = (buf: Buffer) => buf.toString("base64url");
@@ -89,9 +89,15 @@ export function verifyServiceToken(
   if (typeof header.kid !== "string") throw new AuthError(401, "token has no key id");
   const key = lookup(header.kid);
   if (!key) throw new AuthError(401, "unknown client");
-  const expected = hmac(key.secret, `${h}.${p}`);
+  // Any currently active key of this client (rotation overlap). Every key is checked, so timing does not
+  // reveal which one matched.
   const given = Buffer.from(s, "base64url");
-  if (given.length !== expected.length || !timingSafeEqual(given, expected)) throw new AuthError(401, "bad token signature");
+  let matched = false;
+  for (const secret of key.secrets) {
+    const expected = hmac(secret, `${h}.${p}`);
+    if (given.length === expected.length && timingSafeEqual(given, expected)) matched = true;
+  }
+  if (!matched) throw new AuthError(401, "bad token signature");
 
   const c = decodePart(p);
   const now = opts.nowSec ?? Math.floor(Date.now() / 1000);

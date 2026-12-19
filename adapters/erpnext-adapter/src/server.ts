@@ -89,7 +89,7 @@ export function createAdapter(cfg: AdapterConfig): AdapterApp {
   const reports = new ReportRunner();
 
   // Secrets are resolved once at start-up from the secrets directory; values live only in memory.
-  const clientKeys = new Map(Object.entries(cfg.clients).map(([id, c]) => [id, { secret: resolveSecret(cfg.secretsDir, c.secretRef), scopes: c.scopes, tenants: c.tenants }]));
+  const clientKeys = new Map(Object.entries(cfg.clients).map(([id, c]) => [id, { secrets: c.secretRefs.map((r) => resolveSecret(cfg.secretsDir, r)), scopes: c.scopes, tenants: c.tenants }]));
   const erps = new Map<string, ErpClient>();
   const webhookSecrets = new Map<string, string>();
   for (const [id, t] of Object.entries(cfg.tenants)) {
