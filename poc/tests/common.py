@@ -94,5 +94,8 @@ def by_account(rows):
 	return out
 
 
-def run_report(client: ERPClient, report: str, filters: dict):
-	return client.call("frappe.desk.query_report.run", {"report_name": report, "filters": filters})
+def run_report(client: ERPClient, report: str, filters: dict, ignore_prepared_report: bool = False):
+	"""Run a query report. Heavy reports (e.g. Stock Balance) are 'prepared reports' that ERPNext
+	queues in the background by default; ignore_prepared_report=True runs them synchronously."""
+	return client.call("frappe.desk.query_report.run", {"report_name": report, "filters": filters,
+		"ignore_prepared_report": ignore_prepared_report})

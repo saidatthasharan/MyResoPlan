@@ -1,0 +1,72 @@
+[
+  {
+    "scenario": "D1 Stock item created via API",
+    "expected": "Stock item with FIFO valuation",
+    "actual": "POC-RM-STEEL-082301 is_stock_item=1 valuation=FIFO",
+    "status": "PASS",
+    "evidence": ""
+  },
+  {
+    "scenario": "D2 Warehouse created via API",
+    "expected": "Warehouse POC Main Store - TAM in Tenant A Manufacturing Ltd",
+    "actual": "POC Main Store - TAM company=Tenant A Manufacturing Ltd",
+    "status": "PASS",
+    "evidence": ""
+  },
+  {
+    "scenario": "D3 Stock receipts (by Stock User API key)",
+    "expected": "Receipts 100@10 (1,000) and 50@12 (600) submitted",
+    "actual": "MAT-STE-2026-00005 value=1000.0; MAT-STE-2026-00006 value=600.0",
+    "status": "PASS",
+    "evidence": ""
+  },
+  {
+    "scenario": "D4 Stock issue valued FIFO",
+    "expected": "Issue 120 costs 1,240 (100@10 + 20@12)",
+    "actual": "MAT-STE-2026-00007 outgoing value=1240.0",
+    "status": "PASS",
+    "evidence": ""
+  },
+  {
+    "scenario": "D5 Stock transfer between warehouses",
+    "expected": "Transfer 10 Main -> Stores at 12 (value 120)",
+    "actual": "MAT-STE-2026-00008 value=120.0",
+    "status": "PASS",
+    "evidence": ""
+  },
+  {
+    "scenario": "D6 Stock quantities and valuation reconcile",
+    "expected": "Main 20 qty / 240; Stores 10 qty / 120",
+    "actual": "Main qty=20.0 value=240.0; Stores qty=10.0 value=120.0",
+    "status": "PASS",
+    "evidence": ""
+  },
+  {
+    "scenario": "D7 Inventory movements traceable",
+    "expected": "5 ledger entries linked to the 4 vouchers; net qty 30, value 360",
+    "actual": "5 SLE rows; vouchers match=True; net qty=30.0 value=360.0",
+    "status": "PASS",
+    "evidence": ""
+  },
+  {
+    "scenario": "D8 Inventory reflected in accounting",
+    "expected": "Net GL movement on Stock In Hand - TAM = stock value 360",
+    "actual": "GL net on Stock In Hand - TAM for these entries=360.0",
+    "status": "PASS",
+    "evidence": ""
+  },
+  {
+    "scenario": "D9 Stock Balance report",
+    "expected": "30 / 360",
+    "actual": "ERROR: HTTP 500: {'exception': \"AttributeError: 'str' object has no attribute 'nodes_'\", 'exc_type': 'AttributeError', '_exc_source': 'erpnext (app)', 'exc': '[\"Traceback (most recent call last):\\\\n  File \\\\\"apps/frappe/frappe/app.py\\\\\", line 134, in application\\\\n    response = frappe.api.handle(request)\\\\n  File \\\\\"apps/frappe/frappe/api/__init__.py\\\\\", line 63, in handle\\\\n    data = endpoint(**arguments)\\\\n  File \\\\\"apps/frappe/frappe/api/v1.py\\\\\", line 39, in handle_rpc_call\\\\n    return frappe.handler.hand",
+    "status": "FAIL",
+    "evidence": ""
+  },
+  {
+    "scenario": "D10 Accounts User cannot create Stock Entry",
+    "expected": "403 / PermissionError",
+    "actual": "HTTP 403 PermissionError",
+    "status": "PASS",
+    "evidence": ""
+  }
+]
