@@ -1,0 +1,30 @@
+[
+  {
+    "scenario": "I1 Webhook delivered on document event",
+    "expected": "Receiver gets POST with supplier name after insert",
+    "actual": "payload={'event': 'supplier.created', 'name': 'POC Webhook Supplier 083100', 'supplier_name': 'POC Webhook Supplier 083100'}",
+    "status": "PASS",
+    "evidence": ""
+  },
+  {
+    "scenario": "I2 Webhook signature verifies (HMAC-SHA256)",
+    "expected": "X-Frappe-Webhook-Signature = base64(HMAC-SHA256(secret, raw body))",
+    "actual": "signature present=True; matches=True",
+    "status": "PASS",
+    "evidence": ""
+  },
+  {
+    "scenario": "I3 Tampered/forged payload rejected by receiver check",
+    "expected": "Signature with a wrong secret does not match",
+    "actual": "wrong-secret signature matches=False",
+    "status": "PASS",
+    "evidence": ""
+  },
+  {
+    "scenario": "I4 REST API v2 available alongside v1",
+    "expected": "v2 /api/v2/document/Company returns the same companies as v1",
+    "actual": "v1=['Tenant A Manufacturing Ltd']; v2=['Tenant A Manufacturing Ltd']",
+    "status": "PASS",
+    "evidence": ""
+  }
+]

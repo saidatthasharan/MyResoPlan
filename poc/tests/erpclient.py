@@ -143,7 +143,7 @@ class ERPClient:
 		return self.get_doc(doctype, name)
 
 
-SENSITIVE_KEYS = {"api_key", "api_secret", "password", "new_password", "old_password", "pwd", "secret", "token"}
+SENSITIVE_KEYS = {"api_key", "api_secret", "password", "new_password", "old_password", "pwd", "secret", "token", "webhook_secret"}
 
 
 def redact(obj):

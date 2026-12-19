@@ -199,3 +199,20 @@ and requires counsel review before any commercial launch.
 | Q4 | Can least-privilege API roles cover each domain without System Manager? | 3 / 5 |
 | Q5 | How long do per-site migrations take (affects upgrade windows at many tenants)? | 3 (measure) |
 | Q6 | Licensing of the custom app and the SaaS boundary | Counsel |
+
+## Phase 3 updates (2026-12-19)
+
+| # | Answer from POC evidence (`docs/phase-3/poc-report.md`) |
+|---|---|
+| Q1 | **Answered.** Frappe Webhooks support HMAC-SHA256 signing (`X-Frappe-Webhook-Signature`, base64). Verified end to end (I1-I3). The event receiver must verify the signature over the raw body. |
+| Q2 | Partly answered. v2 read endpoint matches v1 (I4). The POC used v1; adapter standardization still open. |
+| Q4 | Partly answered. Domain roles (Accounts User, Stock User, Purchase User/Manager, Manufacturing User, HR Manager, Employee) performed their workflows without System Manager. Master-data setup used Administrator keys. Least-privilege API roles per domain still to be designed (Phase 5). |
+| Q5 | No-op migrate: 7 s per site. Patch-bearing upgrades not measured. |
+
+New provisioning rules from Phase 3 findings:
+
+1. **Workflow-controlled DocTypes:** only the approver role may hold Submit/Cancel (SEC-01). A workflow alone does not stop `frappe.client.submit`.
+2. Never run `bench serve` outside a developer laptop (SEC-02). Use gunicorn behind nginx.
+3. HR: create a Holiday List Assignment per company; enable `prevent_self_leave_approval` (D-04, SEC-04).
+4. Payroll: set `account_type = Payable` on Payroll Payable; map salary components to **ledger** accounts only (D-05, D-06).
+5. Adapter: support prepared (async) reports and validate report filter types before calling ERPNext (D-02, D-03).
