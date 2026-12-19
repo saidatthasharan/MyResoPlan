@@ -1,0 +1,51 @@
+[
+  {
+    "scenario": "X1 Education: student + program enrollment",
+    "expected": "Student created and enrolled (submitted)",
+    "actual": "EDU-STU-2026-00002; EDU-ENR-2026-00002 docstatus=1",
+    "status": "PASS",
+    "evidence": ""
+  },
+  {
+    "scenario": "X2 Education: fee posting to accounts",
+    "expected": "GL 1,000",
+    "actual": "ERROR: HTTP 500: {'exception': 'MySQLdb.OperationalError: (1054, \"Unknown column \\'income_account\\' in \\'SELECT\\'\")', 'exc_type': 'OperationalError', 'exc': '[\"Traceback (most recent call last):\\\\n  File \\\\\"apps/frappe/frappe/app.py\\\\\", line 134, in application\\\\n    response = frappe.api.handle(request)\\\\n  File \\\\\"apps/frappe/frappe/api/__init__.py\\\\\", line 63, in handle\\\\n    data = endpoint(**arguments)\\\\n  File \\\\\"apps/frappe/frappe/api/v1.py\\\\\", line 45, in create_doc\\\\n    return frappe.new_doc(doctype, *",
+    "status": "FAIL",
+    "evidence": ""
+  },
+  {
+    "scenario": "X3 Education: student attendance",
+    "expected": "attendance",
+    "actual": "ERROR: HTTP 417: {'exception': 'frappe.exceptions.ValidationError: Please set a default Holiday List for Company <strong>Ext Test Co</strong>', 'exc_type': 'ValidationError', '_exc_source': 'education (app)', 'exc': '[\"Traceback (most recent call last):\\\\n  File \\\\\"apps/frappe/frappe/app.py\\\\\", line 134, in application\\\\n    response = frappe.api.handle(request)\\\\n  File \\\\\"apps/frappe/frappe/api/__init__.py\\\\\", line 63, in handle\\\\n    data = endpoint(**arguments)\\\\n  File \\\\\"apps/frappe/frappe/api/v1.py\\\\\", li",
+    "status": "FAIL",
+    "evidence": ""
+  },
+  {
+    "scenario": "X4 Hospitality: hotel reservation priced",
+    "expected": "2 nights x 100 = 200",
+    "actual": "HTL-RES-2026-00004 net_total=200.0",
+    "status": "PASS",
+    "evidence": ""
+  },
+  {
+    "scenario": "X5 Hospitality: overbooking prevented",
+    "expected": "2 rooms: 2 bookings accepted, 3rd refused for the same dates",
+    "actual": "HTL-RES-2026-00005 ok; 3rd -> third booking accepted",
+    "status": "FAIL",
+    "evidence": ""
+  },
+  {
+    "scenario": "X6 Hospitality: table + reservation",
+    "expected": "Restaurant table and reservation created",
+    "actual": "table=POC-Bistro-01; RES-RES-2026-00001",
+    "status": "PASS",
+    "evidence": ""
+  },
+  {
+    "scenario": "X7 Hospitality: table order -> POS invoice draft",
+    "expected": "Order of 2 pasta @12 creates draft POS Sales Invoice of 24 on the table",
+    "actual": "BIS-00001 is_pos=1 total=24.0 table=POC-Bistro-01",
+    "status": "PASS",
+    "evidence": ""
+  }
+]

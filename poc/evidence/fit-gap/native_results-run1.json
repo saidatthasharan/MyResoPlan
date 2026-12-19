@@ -1,0 +1,44 @@
+[
+  {
+    "scenario": "N1 Retail: barcode scan",
+    "expected": "item found",
+    "actual": "ERROR: HTTP 417: {'exception': 'frappe.exceptions.ValidationError: Cannot enable <strong>Has Batch No</strong> as <strong>Activate Serial / Batch No for Item</strong> is disabled in <a href=\"http://tenant-b.localhost/desk/stock-settings/Stock%20Settings\">Stock Settings</a>', 'exc_type': 'ValidationError', '_exc_source': 'erpnext (app)', 'exc': '[\"Traceback (most recent call last):\\\\n  File \\\\\"apps/frappe/frappe/app.py\\\\\", line 134, in application\\\\n    response = frappe.api.handle(request)\\\\n  File \\\\\"apps/frapp",
+    "status": "FAIL",
+    "evidence": ""
+  },
+  {
+    "scenario": "N2 Retail: batch with expiry",
+    "expected": "50 in batch",
+    "actual": "ERROR: HTTP 417: {'exception': 'frappe.exceptions.LinkValidationError: Could not find Item: POC-MILK-084148', 'exc_type': 'LinkValidationError', 'exc': '[\"Traceback (most recent call last):\\\\n  File \\\\\"apps/frappe/frappe/app.py\\\\\", line 134, in application\\\\n    response = frappe.api.handle(request)\\\\n  File \\\\\"apps/frappe/frappe/api/__init__.py\\\\\", line 63, in handle\\\\n    data = endpoint(**arguments)\\\\n  File \\\\\"apps/frappe/frappe/api/v1.py\\\\\", line 45, in create_doc\\\\n    return frappe.new_doc(doctype, **data",
+    "status": "FAIL",
+    "evidence": ""
+  },
+  {
+    "scenario": "N3 Retail: pricing rule",
+    "expected": "1.80",
+    "actual": "ERROR: HTTP 417: {'exception': 'frappe.exceptions.LinkValidationError: Could not find Item Code: POC-MILK-084148', 'exc_type': 'LinkValidationError', 'exc': '[\"Traceback (most recent call last):\\\\n  File \\\\\"apps/frappe/frappe/app.py\\\\\", line 134, in application\\\\n    response = frappe.api.handle(request)\\\\n  File \\\\\"apps/frappe/frappe/api/__init__.py\\\\\", line 63, in handle\\\\n    data = endpoint(**arguments)\\\\n  File \\\\\"apps/frappe/frappe/api/v1.py\\\\\", line 45, in create_doc\\\\n    return frappe.new_doc(doctype, *",
+    "status": "FAIL",
+    "evidence": ""
+  },
+  {
+    "scenario": "N4 Retail: POS sale",
+    "expected": "stock + GL",
+    "actual": "ERROR: HTTP 417: {'exception': 'frappe.exceptions.LinkValidationError: Could not find Row #1: Item: POC-MILK-084148, Row #1: Batch No: POC-B-084148', 'exc_type': 'LinkValidationError', 'exc': '[\"Traceback (most recent call last):\\\\n  File \\\\\"apps/frappe/frappe/app.py\\\\\", line 134, in application\\\\n    response = frappe.api.handle(request)\\\\n  File \\\\\"apps/frappe/frappe/api/__init__.py\\\\\", line 63, in handle\\\\n    data = endpoint(**arguments)\\\\n  File \\\\\"apps/frappe/frappe/api/v1.py\\\\\", line 45, in create_doc\\\\n ",
+    "status": "FAIL",
+    "evidence": ""
+  },
+  {
+    "scenario": "N5 Garage-style: service visit recorded",
+    "expected": "Maintenance Visit with technician and work done, submitted",
+    "actual": "MAT-MVS-2026-00001 docstatus=1 status=Submitted",
+    "status": "PASS",
+    "evidence": ""
+  },
+  {
+    "scenario": "N6 Garage-style: warranty/complaint claim",
+    "expected": "Warranty Claim created, status Open",
+    "actual": "SER-WRN-2026-00001 status=Open",
+    "status": "PASS",
+    "evidence": ""
+  }
+]

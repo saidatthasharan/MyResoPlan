@@ -1,0 +1,44 @@
+[
+  {
+    "scenario": "N1 Retail: barcode scan resolves item",
+    "expected": "scan_barcode(201797669719) returns POC-MILK-084159",
+    "actual": "{'barcode': '201797669719', 'item_code': 'POC-MILK-084159', 'uom': None, 'has_batch_no': 1, 'has_serial_no': 0}",
+    "status": "PASS",
+    "evidence": ""
+  },
+  {
+    "scenario": "N2 Retail: batch with expiry received",
+    "expected": "Batch with expiry 2026-12-29 holds 50 in Stores",
+    "actual": "POC-B-084159 expiry=2026-12-29; MAT-STE-2026-00001; batch qty=50.0",
+    "status": "PASS",
+    "evidence": ""
+  },
+  {
+    "scenario": "N3 Retail: pricing rule",
+    "expected": "1.80",
+    "actual": "ERROR: HTTP 417: {'exception': 'erpnext.stock.doctype.item_price.item_price.ItemPriceDuplicateItem: Item Price appears multiple times based on Price List, Supplier/Customer, Currency, Item, Batch, UOM, Qty, and Dates.', 'exc_type': 'ItemPriceDuplicateItem', '_exc_source': 'erpnext (app)', 'exc': '[\"Traceback (most recent call last):\\\\n  File \\\\\"apps/frappe/frappe/app.py\\\\\", line 134, in application\\\\n    response = frappe.api.handle(request)\\\\n  File \\\\\"apps/frappe/frappe/api/__init__.py\\\\\", line 63, in handle\\\\",
+    "status": "FAIL",
+    "evidence": ""
+  },
+  {
+    "scenario": "N4 Retail: POS sale updates stock and accounts",
+    "expected": "3 units at 1.80 = 5.40 paid in cash; batch 50 -> 47; GL posted",
+    "actual": "ACC-SINV-2026-00001 total=6.0 paid=5.4 status=Partly Paid; batch qty=47.0; GL accounts=['Cash - TBR', 'Cost of Goods Sold - TBR', 'Debtors - TBR', 'Sales - TBR', 'Stock In Hand - TBR']",
+    "status": "FAIL",
+    "evidence": ""
+  },
+  {
+    "scenario": "N5 Garage-style: service visit recorded",
+    "expected": "Maintenance Visit with technician and work done, submitted",
+    "actual": "MAT-MVS-2026-00002 docstatus=1 status=Submitted",
+    "status": "PASS",
+    "evidence": ""
+  },
+  {
+    "scenario": "N6 Garage-style: warranty/complaint claim",
+    "expected": "Warranty Claim created, status Open",
+    "actual": "SER-WRN-2026-00002 status=Open",
+    "status": "PASS",
+    "evidence": ""
+  }
+]
