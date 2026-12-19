@@ -1,0 +1,15 @@
+{
+  "_comment": "Synthetic POC tenants. No secrets here: passwords and API keys live outside the repo.",
+  "sites": {
+    "tenant-a.localhost": {
+      "language": "English", "country": "United States", "timezone": "America/New_York", "currency": "USD",
+      "company_name": "Tenant A Manufacturing Ltd", "company_abbr": "TAM",
+      "chart_of_accounts": "Standard", "fy_start_date": "2026-01-01", "fy_end_date": "2026-12-31"
+    },
+    "tenant-b.localhost": {
+      "language": "English", "country": "United States", "timezone": "America/New_York", "currency": "USD",
+      "company_name": "Tenant B Retail Ltd", "company_abbr": "TBR",
+      "chart_of_accounts": "Standard", "fy_start_date": "2026-01-01", "fy_end_date": "2026-12-31"
+    }
+  }
+}

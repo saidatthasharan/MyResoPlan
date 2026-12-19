@@ -1,0 +1,107 @@
+[
+  {
+    "scenario": "A1 Company and chart of accounts exist",
+    "expected": "Company in USD with ledger accounts under all 5 root types",
+    "actual": "71 ledger accounts; root types ['Asset', 'Equity', 'Expense', 'Income', 'Liability']; currency USD",
+    "status": "PASS",
+    "evidence": "api_log.jsonl"
+  },
+  {
+    "scenario": "A2 Journal entry posts balanced GL",
+    "expected": "Dr Cash 50,000 / Cr Capital Stock 50,000",
+    "actual": "ACC-JV-2026-00001 docstatus=1; GL debit=50000.0 credit=50000.0; {'Capital Stock - TAM': -50000.0, 'Cash - TAM': 50000.0}",
+    "status": "PASS",
+    "evidence": ""
+  },
+  {
+    "scenario": "A3 Sales invoice -> receivable + income",
+    "expected": "Grand total 10,000; Dr Debtors / Cr Service 10,000; outstanding 10,000",
+    "actual": "ACC-SINV-2026-00001 total=10000.0 outstanding=10000.0; GL {'Service - TAM': -10000.0, 'Debtors - TAM': 10000.0}",
+    "status": "PASS",
+    "evidence": ""
+  },
+  {
+    "scenario": "A4 Purchase invoice -> payable + expense",
+    "expected": "Grand total 2,000; Cr Creditors 2,000; outstanding 2,000",
+    "actual": "ACC-PINV-2026-00001 total=2000.0 outstanding=2000.0; GL {'Cost of Goods Sold - TAM': 2000.0, 'Creditors - TAM': -2000.0}",
+    "status": "PASS",
+    "evidence": ""
+  },
+  {
+    "scenario": "A5 Customer payment (partial)",
+    "expected": "Receive 6,000; invoice outstanding 4,000, status Partly Paid",
+    "actual": "ACC-PAY-2026-00001 paid=6000.0; invoice outstanding=4000.0 status=Partly Paid",
+    "status": "PASS",
+    "evidence": ""
+  },
+  {
+    "scenario": "A6 Supplier payment (full)",
+    "expected": "Pay 2,000; bill outstanding 0, status Paid",
+    "actual": "ACC-PAY-2026-00002 paid=2000.0; bill outstanding=0.0 status=Paid",
+    "status": "PASS",
+    "evidence": ""
+  },
+  {
+    "scenario": "A7 Accounts Receivable report",
+    "expected": "Row for ACC-SINV-2026-00001 with outstanding 4,000",
+    "actual": "AR rows=2; this invoice outstanding=4000.0",
+    "status": "PASS",
+    "evidence": ""
+  },
+  {
+    "scenario": "A8 Accounts Payable report",
+    "expected": "Fully paid bill ACC-PINV-2026-00001 not listed as open",
+    "actual": "AP rows=0; rows for this bill=0",
+    "status": "PASS",
+    "evidence": ""
+  },
+  {
+    "scenario": "A9 Ledger balances reconcile (GL = Trial Balance)",
+    "expected": "Total GL debits = credits = Trial Balance totals",
+    "actual": "GL debit=70000.0 credit=70000.0; TB debit=70000.0 credit=70000.0 (10 GL rows)",
+    "status": "PASS",
+    "evidence": ""
+  },
+  {
+    "scenario": "A10a Profit & Loss reflects transactions",
+    "expected": "P&L net profit = GL income - expense",
+    "actual": "GL income=10000.0 expense=2000.0 profit=8000.0; report profit=8000.0",
+    "status": "PASS",
+    "evidence": ""
+  },
+  {
+    "scenario": "A10b Balance Sheet balances",
+    "expected": "Assets = Liabilities + Equity + current profit; report assets = GL assets",
+    "actual": "GL assets=58000.0 liabilities=-0.0 equity=50000.0 profit=8000.0; report total assets=None",
+    "status": "FAIL",
+    "evidence": ""
+  },
+  {
+    "scenario": "A11a Accounts User can read invoices via API",
+    "expected": "200 with invoice data",
+    "actual": "read ACC-SINV-2026-00001 grand_total=10000.0",
+    "status": "PASS",
+    "evidence": ""
+  },
+  {
+    "scenario": "A11b Stock User cannot read Sales Invoice",
+    "expected": "403 / PermissionError",
+    "actual": "HTTP 403 PermissionError",
+    "status": "PASS",
+    "evidence": ""
+  },
+  {
+    "scenario": "A11c Stock User cannot create Journal Entry",
+    "expected": "403 / PermissionError",
+    "actual": "HTTP 403 PermissionError",
+    "status": "PASS",
+    "evidence": ""
+  },
+  {
+    "scenario": "A11d Accounts User cannot delete Company",
+    "expected": "403 / PermissionError",
+    "actual": "HTTP 403 PermissionError",
+    "status": "PASS",
+    "evidence": ""
+  }
+]
