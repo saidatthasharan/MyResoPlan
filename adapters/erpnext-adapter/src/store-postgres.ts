@@ -4,11 +4,17 @@
 import pg from "pg";
 import type { MyMarkEvent } from "./webhooks.ts";
 import type { ReportRun } from "./reports.ts";
-import { readCa, rowToEvent, type AdapterStore, type DueDelivery, type OutboxStatus, type RateResult } from "./store.ts";
+import { checkReplay, deadWhere, DEAD_COLS, readCa, rowToAction, rowToDead, rowToEvent, type AdapterStore, type DeadDelivery, type DeadFilter, type DeadRowDb, type DueDelivery, type OutboxAction, type OutboxActionRecord, type OutboxStatus, type RateResult } from "./store.ts";
+
+/** Turns ? placeholders into $n, numbering from `from`. */
+const dollars = (sql: string, from = 1) => {
+  let i = from - 1;
+  return sql.replace(/\?/g, () => `$${++i}`);
+};
 
 const SCHEMA_LOCK = 727274001; // pg_advisory_xact_lock key: copies starting together migrate one at a time
 
-const MIGRATIONS: string[] = [
+export const MIGRATIONS: string[] = [
   // 1: events, outbox with leases, report runs, rate-limit buckets
   `
   CREATE TABLE events (
@@ -48,6 +54,19 @@ const MIGRATIONS: string[] = [
     tokens DOUBLE PRECISION NOT NULL,
     last_ms BIGINT NOT NULL,
     granted BOOLEAN NOT NULL
+  );
+  `,
+  // 2: dead event replay (counter on each delivery, and a record of operator actions)
+  `
+  ALTER TABLE outbox ADD COLUMN replays INTEGER NOT NULL DEFAULT 0;
+  CREATE TABLE outbox_actions (
+    id BIGSERIAL PRIMARY KEY,
+    at_ms BIGINT NOT NULL,
+    operator TEXT NOT NULL,
+    reason TEXT NOT NULL,
+    command TEXT NOT NULL,
+    filter TEXT NOT NULL,
+    rows INTEGER NOT NULL
   );
   `,
 ];
@@ -191,11 +210,64 @@ export class PostgresStore implements AdapterStore {
   async prune(eventCutoffMs: number, runCutoffMs: number, nowMs: number): Promise<void> {
     await this.tx(async (c) => {
       await c.query(
-        "DELETE FROM events e WHERE e.created_ms < $1 AND NOT EXISTS (SELECT 1 FROM outbox o WHERE o.event_id = e.id AND o.status = 'pending')",
+        "DELETE FROM events e WHERE e.created_ms < $1 AND NOT EXISTS (SELECT 1 FROM outbox o WHERE o.event_id = e.id AND o.status IN ('pending', 'dead'))",
         [eventCutoffMs],
       ); // outbox rows go with ON DELETE CASCADE
       await c.query("DELETE FROM report_runs WHERE updated_ms < $1", [runCutoffMs]);
       await c.query("DELETE FROM rate_buckets WHERE last_ms < $1", [nowMs - 3600_000]);
     });
+  }
+
+  private async selectDead(q: pg.Pool | pg.PoolClient, f: DeadFilter, opts: { limit?: number; lock?: boolean } = {}): Promise<DeadDelivery[]> {
+    const w = deadWhere(f);
+    const params: (string | number)[] = [...w.params];
+    let sql = `SELECT o.rid, ${DEAD_COLS} FROM outbox o JOIN events e ON e.id = o.event_id WHERE ${dollars(w.sql)} ORDER BY o.rid`;
+    if (opts.limit) {
+      params.push(opts.limit);
+      sql += ` LIMIT $${params.length}`;
+    }
+    if (opts.lock) sql += " FOR UPDATE OF o";
+    return (await q.query<DeadRowDb>(sql, params)).rows.map(rowToDead);
+  }
+
+  private async recordAction(c: pg.PoolClient, a: OutboxAction, f: DeadFilter, rows: number, nowMs: number): Promise<void> {
+    await c.query("INSERT INTO outbox_actions (at_ms, operator, reason, command, filter, rows) VALUES ($1, $2, $3, $4, $5, $6)", [nowMs, a.operator, a.reason, a.command, JSON.stringify(f), rows]);
+  }
+
+  async outboxListDead(f: DeadFilter, limit: number): Promise<DeadDelivery[]> {
+    return this.selectDead(this.pool, f, { limit });
+  }
+
+  async outboxReplay(f: DeadFilter, a: OutboxAction, dryRun: boolean, nowMs: number): Promise<DeadDelivery[]> {
+    checkReplay(f, a);
+    return this.tx(async (c) => {
+      const rows = await this.selectDead(c, f, { lock: !dryRun });
+      if (dryRun || !rows.length) return rows;
+      await c.query(
+        "UPDATE outbox SET status = 'pending', attempts = 0, next_attempt_ms = $1, replays = replays + 1, lease_owner = NULL, lease_until_ms = NULL, updated_ms = $1 WHERE rid = ANY($2::bigint[]) AND status = 'dead'",
+        [nowMs, rows.map((r) => r.rid)],
+      );
+      await this.recordAction(c, a, f, rows.length, nowMs);
+      return rows;
+    });
+  }
+
+  async outboxPurgeDead(f: DeadFilter, a: OutboxAction, dryRun: boolean, nowMs: number): Promise<DeadDelivery[]> {
+    checkReplay(f, a);
+    return this.tx(async (c) => {
+      const rows = await this.selectDead(c, f, { lock: !dryRun });
+      if (dryRun || !rows.length) return rows;
+      await c.query("DELETE FROM outbox WHERE rid = ANY($1::bigint[]) AND status = 'dead'", [rows.map((r) => r.rid)]);
+      await this.recordAction(c, a, f, rows.length, nowMs);
+      return rows;
+    });
+  }
+
+  async outboxActions(limit: number): Promise<OutboxActionRecord[]> {
+    return (await this.pool.query("SELECT at_ms, operator, reason, command, filter, rows FROM outbox_actions ORDER BY id DESC LIMIT $1", [limit])).rows.map(rowToAction);
+  }
+
+  async outboxDeadCount(olderThanMs: number): Promise<number> {
+    return Number((await this.pool.query<{ n: string }>("SELECT COUNT(*) AS n FROM outbox WHERE status = 'dead' AND updated_ms < $1", [olderThanMs])).rows[0]?.n ?? 0);
   }
 }

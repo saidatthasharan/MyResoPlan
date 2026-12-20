@@ -10,6 +10,7 @@
   },
   "scripts": {
     "start": "node src/main.ts",
+    "outbox": "node --disable-warning=ExperimentalWarning scripts/outbox.ts",
     "typecheck": "tsc --noEmit -p .",
     "test:unit": "node --test \"test/unit/*.test.ts\"",
     "test:integration": "node --test --test-concurrency=1 \"test/integration/*.test.ts\"",

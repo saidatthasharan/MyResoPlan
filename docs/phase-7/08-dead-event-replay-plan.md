@@ -1,6 +1,6 @@
 # Dead event replay for the ERP adapter (plan only, not built)
 
-Status: **plan, awaiting approval** (2026-12-20). Nothing in this document has been implemented.
+Status: **approved and implemented 2026-12-20** (RP-D1 command-line tool, RP-D2 keep dead rows, RP-D3 all of RP-1 to RP-4). Results: §7. The text below is the plan as approved.
 
 ## 1. The problem
 
@@ -71,3 +71,14 @@ Testing discipline: no ERPNext change, so the ERPNext regression suites are not 
 | RP-D1 | Option A, the operator command-line tool, instead of an admin endpoint | Yes |
 | RP-D2 | Keep dead rows until they are replayed or purged, instead of deleting them after `retentionDays` | Yes; dead rows are rare and small |
 | RP-D3 | Approve RP-1 to RP-4 as one piece of work | Yes; each step is small |
+
+## 7. Results (2026-12-20)
+
+| Checkpoint | Done | Result |
+|---|---|---|
+| RP-1 | Store functions on both backends (`outboxListDead`, `outboxReplay`, `outboxPurgeDead`, `outboxActions`, `outboxDeadCount`). The prune keeps dead rows. Schema upgrades: SQLite v3 and Postgres migration 2 (`outbox.replays`, `outbox_actions`). | Unit tests S8–S10 and O7 pass on SQLite and Postgres. A G1 database upgrades with its data kept (S10). The POC's real `mymark_adapter` database upgraded from schema 1 to 2 at start-up with its 5 rows kept. |
+| RP-2 | `scripts/outbox.ts` (`npm run outbox`): `list-dead`, `replay`, `purge-dead`, `actions` | C1 runs the real tool on both backends: list output, 10 refused cases with nothing changed, dry run, `--yes` replay, the actions record, purge. C2: no password or database URL in any output, including a failed connection. |
+| RP-3 | Live tests | T19 (refused, then dead, then replayed with the tool, then delivered once with the same ID) passes on SQLite and Postgres. Two-copy M7: a replay is delivered exactly once with both copies running. CRM 109/109. |
+| RP-4 | README runbook, start-up warning for old dead rows, gap table, evidence | `poc/evidence/phase-7/dead-event-replay-test-runs.txt` |
+
+Totals: unit 55/55 (none skipped); live 19/19 on SQLite and 19/19 on Postgres; two-copy 7/7; CRM 109/109. No ERPNext configuration change, so the ERPNext regression suites were not rerun.

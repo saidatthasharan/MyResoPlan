@@ -159,6 +159,18 @@ test("M4 rate limit is shared: one tenant+client bucket across both copies", { s
   assert.ok(seen[8791]!.includes(429) && seen[8792]!.includes(429), "both copies refuse once the shared bucket is empty");
 });
 
+test("M7 a replayed dead delivery is sent exactly once while both copies are running", { skip }, async () => {
+  sub.status = 400;
+  const id = (await call(8792, "POST", "/erp/v1/webhooks/tenant-a", webhook("Replay"))).json.eventId as string;
+  assert.ok(await waitFor(async () => ((await B!.store.outboxListDead({ eventIds: [id] }, 5)).length === 1) || undefined, 10000, 200), "dead");
+  sub.status = 204;
+  const replayed = await A!.store.outboxReplay({ eventIds: [id] }, { operator: "it-multi", reason: "two-copy replay test", command: "replay" }, false, Date.now());
+  assert.equal(replayed.length, 1);
+  assert.ok(await waitFor(() => deliveredOk(id) === 1 || undefined, 10000, 100));
+  await sleep(1500); // several poll cycles on both copies
+  assert.equal(deliveredOk(id), 1, "not sent twice");
+});
+
 test("M5 copy A stops with undelivered events (subscriber down); copy B delivers them when the subscriber is back", { skip }, async () => {
   sub.status = 503;
   const ids: string[] = [];

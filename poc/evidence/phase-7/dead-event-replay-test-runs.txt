@@ -1,0 +1,144 @@
+Dead event replay (operator tool, dead rows kept): test evidence. Run 2026-12-20 UTC in this container.
+Node v22.23.5; PostgreSQL 16 (adapter server 127.0.0.1:55433); base commit 377d385 plus the change committed with this file.
+
+== 1. Typecheck and dependencies ==
+tsc --noEmit: clean
+found 0 vulnerabilities
+No new dependencies.
+
+== 2. Unit tests (store, outbox, report and tool tests on SQLite AND Postgres; none skipped) ==
+ok 1 - valid token is accepted and yields tenant + scopes from the token
+ok 2 - missing / malformed tokens are refused
+ok 3 - alg=none and other algorithms are refused
+ok 4 - tampered payload (tenant switch) breaks the signature
+ok 5 - wrong secret, unknown client, wrong audience are refused
+ok 6 - expired, future-dated and over-long tokens are refused
+ok 7 - tenant and scope outside the client's grant are refused (403)
+ok 8 - key rotation: every active key verifies; a removed key is refused
+ok 9 - [sqlite] C1 operator tool: list, refusals, dry run, replay, actions record
+ok 10 - [postgres] C1 operator tool: list, refusals, dry run, replay, actions record
+ok 11 - [postgres] C2 the tool never prints the database URL or password, also when the connection fails
+ok 12 - rate limiter: bucket empties, refills, keys are independent
+ok 13 - rate limiter memory is bounded
+ok 14 - audit log: chain verifies, and editing or deleting a line is detected
+ok 15 - error normalization: ERPNext codes map to MyMark codes without tracebacks
+ok 16 - webhook signature: ERPNext scheme verifies; tampering and wrong secret fail
+ok 17 - secret refs cannot escape the secrets directory
+ok 18 - input validation rejects unknown fields, bad dates, wildcards and bad keys
+ok 19 - [sqlite] O1 subscriber offline: event is stored, retried, and delivered once the subscriber is back
+ok 20 - [sqlite] O2 adapter restart: a pending delivery is sent by the next process; dedupe and the feed survive the restart
+ok 21 - [sqlite] O3 restart with a due row: delivered without any operator action
+ok 22 - [sqlite] O4 a 4xx rejection is marked dead at once; repeated failures stop at maxAttempts
+ok 23 - [sqlite] O7 dead event replay: refused by the subscriber, replayed by an operator, delivered once with the same event ID
+ok 24 - [sqlite] O5 tenant scoping: events go only to subscribers of that tenant and list() never mixes tenants
+ok 25 - [postgres] O1 subscriber offline: event is stored, retried, and delivered once the subscriber is back
+ok 26 - [postgres] O2 adapter restart: a pending delivery is sent by the next process; dedupe and the feed survive the restart
+ok 27 - [postgres] O3 restart with a due row: delivered without any operator action
+ok 28 - [postgres] O4 a 4xx rejection is marked dead at once; repeated failures stop at maxAttempts
+ok 29 - [postgres] O7 dead event replay: refused by the subscriber, replayed by an operator, delivered once with the same event ID
+ok 30 - [postgres] O5 tenant scoping: events go only to subscribers of that tenant and list() never mixes tenants
+ok 31 - [postgres] O6 two copies share one outbox: each event delivered once; a stopped copy's backlog is sent by the other
+ok 32 - [sqlite] R1 a synchronous report started on copy A is followed to completion from copy B
+ok 33 - [sqlite] R2 a synchronous run whose copy died is reported as RUN_INTERRUPTED once stale
+ok 34 - [sqlite] R3 a prepared report queued on copy A completes when polled on copy B
+ok 35 - [sqlite] R4 runs are tenant-scoped: another tenant or a malformed id gets 404
+ok 36 - [postgres] R1 a synchronous report started on copy A is followed to completion from copy B
+ok 37 - [postgres] R2 a synchronous run whose copy died is reported as RUN_INTERRUPTED once stale
+ok 38 - [postgres] R3 a prepared report queued on copy A completes when polled on copy B
+ok 39 - [postgres] R4 runs are tenant-scoped: another tenant or a malformed id gets 404
+ok 40 - [sqlite] S1 report runs: write, update, and read from a second copy and after reopening
+ok 41 - [sqlite] S2 events: dedupe is shared between copies; the feed is per tenant with an after-cursor
+ok 42 - [sqlite] S3 outbox leases: copies claiming together get disjoint rows; only the lease owner can finish; expired leases are re-claimed
+ok 43 - [sqlite] S4 retryPendingNow and prune
+ok 44 - [postgres] S1 report runs: write, update, and read from a second copy and after reopening
+ok 45 - [postgres] S2 events: dedupe is shared between copies; the feed is per tenant with an after-cursor
+ok 46 - [postgres] S3 outbox leases: copies claiming together get disjoint rows; only the lease owner can finish; expired leases are re-claimed
+ok 47 - [postgres] S4 retryPendingNow and prune
+ok 48 - [sqlite] S8 dead deliveries: list with filters; replay needs a filter; dry run changes nothing; tenant-scoped; recorded once
+ok 49 - [sqlite] S9 dead rows are kept by the prune; purge-dead needs --before and removes only matching dead rows
+ok 50 - [postgres] S8 dead deliveries: list with filters; replay needs a filter; dry run changes nothing; tenant-scoped; recorded once
+ok 51 - [postgres] S9 dead rows are kept by the prune; purge-dead needs --before and removes only matching dead rows
+ok 52 - [postgres] S10 a G1 database (schema 1) upgrades to schema 2; its data is kept
+ok 53 - [postgres] S5 rate limit is shared and atomic across copies
+ok 54 - [postgres] S6 copies starting together migrate the schema once
+ok 55 - [sqlite] S7 a G6 outbox file (schema v1) is upgraded in place (to v3); its pending delivery survives
+# tests 55
+# pass 55
+# fail 0
+# skipped 0
+
+== 3. Live suite on SQLite store + two-copy tests on Postgres (live ERPNext) ==
+# \# live suite store: sqlite
+ok 1 - T01 health is public and minimal; security headers set
+ok 2 - T02 authentication: no token, bad token, expired token -> 401 with normalized body
+ok 3 - T03 authorization: tenant not granted to client and missing scope -> 403
+ok 4 - T04 input validation: bad JSON, unknown fields, bad types, missing Idempotency-Key, wrong content type
+ok 5 - T05 create customer in tenant-a is idempotent (201, replay 200, conflicting replay 409)
+ok 6 - T06 tenant isolation: tenant-a's customer is invisible to tenant-b (get, search, same key)
+ok 7 - T07 items list and sales order create (draft, then submitted) with idempotency
+ok 8 - T08 ERP validation errors are normalized (422/404) without tracebacks
+ok 9 - T09 invoices and AR summary for an invoiced customer; tenant-b cannot see them
+ok 10 - T10 async report: Stock Balance runs as an ERPNext prepared report (202, poll, completed)
+ok 11 - T11 async report: Accounts Receivable Summary (non-prepared, same contract)
+ok 12 - T12 webhooks: ERPNext's signed event for the new customer reaches the adapter and the signed subscriber
+ok 13 - T13 webhooks: forged, wrong-tenant and replayed deliveries are rejected or de-duplicated
+ok 14 - T14 rate limiting: per tenant+client bucket returns 429 with Retry-After
+ok 15 - T15 upstream failures are normalized: unreachable ERP -> 503, untrusted TLS -> 502
+ok 16 - T16 audit log: every request recorded, chain intact, no tokens or secrets in it
+ok 17 - T17 key rotation: old and new keys work during overlap; a retired key is refused
+ok 18 - T18 durable outbox: event accepted while the subscriber is down survives an adapter restart and is delivered
+ok 19 - T19 dead event replay: refused by the subscriber, replayed with the operator tool, delivered once with the same ID
+ok 20 - M1 report runs: started on copy A, followed on copy B; tenant-b gets 404 on both copies
+ok 21 - M2 webhook dedupe is shared: the same signed ERPNext delivery sent to A then B is one event, visible on both
+ok 22 - M3 with both copies polling, every event is delivered exactly once
+ok 23 - M4 rate limit is shared: one tenant+client bucket across both copies
+ok 24 - M7 a replayed dead delivery is sent exactly once while both copies are running
+ok 25 - M5 copy A stops with undelivered events (subscriber down); copy B delivers them when the subscriber is back
+ok 26 - M6 each copy's audit chain is intact
+# tests 26
+# pass 26
+# fail 0
+# skipped 0
+
+== 4. Live suite on Postgres store ==
+# \# live suite store: postgres
+ok 1 - T01 health is public and minimal; security headers set
+ok 2 - T02 authentication: no token, bad token, expired token -> 401 with normalized body
+ok 3 - T03 authorization: tenant not granted to client and missing scope -> 403
+ok 4 - T04 input validation: bad JSON, unknown fields, bad types, missing Idempotency-Key, wrong content type
+ok 5 - T05 create customer in tenant-a is idempotent (201, replay 200, conflicting replay 409)
+ok 6 - T06 tenant isolation: tenant-a's customer is invisible to tenant-b (get, search, same key)
+ok 7 - T07 items list and sales order create (draft, then submitted) with idempotency
+ok 8 - T08 ERP validation errors are normalized (422/404) without tracebacks
+ok 9 - T09 invoices and AR summary for an invoiced customer; tenant-b cannot see them
+ok 10 - T10 async report: Stock Balance runs as an ERPNext prepared report (202, poll, completed)
+ok 11 - T11 async report: Accounts Receivable Summary (non-prepared, same contract)
+ok 12 - T12 webhooks: ERPNext's signed event for the new customer reaches the adapter and the signed subscriber
+ok 13 - T13 webhooks: forged, wrong-tenant and replayed deliveries are rejected or de-duplicated
+ok 14 - T14 rate limiting: per tenant+client bucket returns 429 with Retry-After
+ok 15 - T15 upstream failures are normalized: unreachable ERP -> 503, untrusted TLS -> 502
+ok 16 - T16 audit log: every request recorded, chain intact, no tokens or secrets in it
+ok 17 - T17 key rotation: old and new keys work during overlap; a retired key is refused
+ok 18 - T18 durable outbox: event accepted while the subscriber is down survives an adapter restart and is delivered
+ok 19 - T19 dead event replay: refused by the subscriber, replayed with the operator tool, delivered once with the same ID
+# tests 19
+# pass 19
+# fail 0
+# skipped 0
+
+== 5. Real POC database upgrade + MyMark_CRM suite (adapter on Postgres database mymark_adapter) ==
+before start: schema=1; outbox=delivered:5
+MyMark ERPNext adapter poc-e2e-1 (postgres store) listening on 127.0.0.1:8790 for tenants: tenant-a, tenant-b
+after start: schema=2; outbox=delivered:5; replays column present
+ Test Files  12 passed (12)
+      Tests  109 passed (109)
+✓ tests/integration/erp-e2e.test.ts > LIVE MyCuRe -> adapter -> ERPNext end-to-end > L01 status: configured, connected and the adapter accepts this workspace 51ms
+✓ tests/integration/erp-e2e.test.ts > LIVE MyCuRe -> adapter -> ERPNext end-to-end > L02 linking a CRM account creates a real ERPNext customer in tenant-a (idempotent) 49ms
+✓ tests/integration/erp-e2e.test.ts > LIVE MyCuRe -> adapter -> ERPNext end-to-end > L03 finance view returns real ERPNext receivables for the linked customer 42ms
+✓ tests/integration/erp-e2e.test.ts > LIVE MyCuRe -> adapter -> ERPNext end-to-end > L04 a won opportunity becomes a submitted ERPNext sales order 169ms
+✓ tests/integration/erp-e2e.test.ts > LIVE MyCuRe -> adapter -> ERPNext end-to-end > L05 ERPNext webhooks flow back: the CRM links are marked synced by signed adapter events 1516ms
+✓ tests/integration/erp-e2e.test.ts > LIVE MyCuRe -> adapter -> ERPNext end-to-end > L06 tenant isolation across the whole chain: workspace B lands in tenant-b and cannot see tenant-a 63ms
+✓ tests/integration/erp-e2e.test.ts > LIVE MyCuRe -> adapter -> ERPNext end-to-end > L07 R1 live: link to an EXISTING ERPNext customer with real invoices; tenant-b cannot link it 80ms
+Operator tool against that database: 'npm run outbox -- list-dead' -> 0 dead deliveries; 'actions' -> 0 recorded action(s).
+
+Not rerun: ERPNext regression suites (no ERPNext configuration change).

@@ -107,3 +107,7 @@ Not changed: no ERPNext configuration change, so the ERPNext regression suites w
 ## 10. Results for G1 (approved in full 2026-12-20)
 
 Shared state is done: SQLite for one copy, Postgres for several. Unit tests 45/45 on both backends; live T01–T18 18/18 on each backend; two-copy live tests M1–M6 6/6; CRM 109/109. Details: `07-g1-shared-state-plan.md` §7 and `poc/evidence/phase-7/g1-shared-state-test-runs.txt`. No ERPNext configuration change, so the ERPNext regression suites were not rerun.
+
+## 11. Results for dead event replay (approved 2026-12-20)
+
+Done: dead deliveries are kept until an operator replays or purges them with `npm run outbox`, which defaults to dry runs, needs filters, records operator and reason, and never prints secrets. Unit 55/55, live 19/19 on each store, two-copy 7/7, CRM 109/109. Details: `08-dead-event-replay-plan.md` §7.

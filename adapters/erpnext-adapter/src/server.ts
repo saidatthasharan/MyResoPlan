@@ -87,14 +87,19 @@ export interface AdapterApp {
   close(): Promise<void>;
 }
 
-export async function createAdapter(cfg: AdapterConfig): Promise<AdapterApp> {
-  const audit = new AuditLog(cfg.auditLogPath);
-  const instanceId = cfg.instanceId ?? `${hostname()}-${process.pid}`;
-  const store = await openStore(
+/** Opens the store named in the config (used by the server and by the operator tool). */
+export function openAdapterStore(cfg: AdapterConfig, instanceId: string): Promise<AdapterStore> {
+  return openStore(
     cfg.store.kind === "sqlite"
       ? { kind: "sqlite", path: cfg.store.path }
       : { kind: "postgres", url: resolveSecret(cfg.secretsDir, cfg.store.urlRef), caFile: cfg.store.caFile, poolMax: cfg.store.poolMax, applicationName: `mymark-erp-adapter ${instanceId}`.slice(0, 63) },
   );
+}
+
+export async function createAdapter(cfg: AdapterConfig): Promise<AdapterApp> {
+  const audit = new AuditLog(cfg.auditLogPath);
+  const instanceId = cfg.instanceId ?? `${hostname()}-${process.pid}`;
+  const store = await openAdapterStore(cfg, instanceId);
   const reports = new ReportRunner(store);
 
   // Secrets are resolved once at start-up from the secrets directory; values live only in memory.

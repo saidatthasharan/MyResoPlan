@@ -107,9 +107,44 @@ Every accepted ERPNext event is saved to the store before it is sent. Deliveries
   - `maxAttempts`: how many failed attempts before a delivery is marked `dead`.
   - `retentionDays`: how long delivered events are kept, for the pull feed and dedupe.
 - With several copies, each due delivery is **leased** by one copy at a time (60 s). A copy that is shut down normally releases its leases. If a copy crashes, its leased rows are picked up by another copy after the lease ends.
-- A subscriber answering 4xx (other than 429) is not retried; the row is marked `dead`. Every attempt is written to the audit log (`event.deliver`).
+- A subscriber answering 4xx (other than 429) is not retried; the row is marked `dead`, as is a row whose attempts are used up. Every attempt is written to the audit log (`event.deliver`).
+- Dead rows are **kept until an operator replays or purges them**; the hourly prune does not delete them. At start-up the adapter warns if dead rows older than `retentionDays` exist. See the runbook below.
 - Delivery is at least once. Subscribers must ignore an `X-MyMark-Event-Id` they have already processed.
 - The pull feed (`GET /erp/v1/events?after=`) is ordered by insert order. With several copies writing at the same moment, an event can commit just after a later one, so a consumer that pages strictly by `after` may skip it. Treat the signed push as the primary channel.
 - Back up the SQLite file or the Postgres database together with the audit logs. Never commit a state file; `*.sqlite` is git-ignored.
 
 Postgres tests use a separate test database. The URL comes from `MYMARK_TEST_PG_URL`, or the secrets file `adapter-postgres-test-url`. Each test uses a fresh schema, dropped at the end. Run the live suite on Postgres with `ADAPTER_TEST_STORE=postgres npm run test:integration`.
+
+## Runbook: resending dead events (`npm run outbox`)
+
+Use this after MyCuRe was down for longer than the retry window (12 attempts, about 19 minutes with the defaults), or after a MyCuRe bug made it refuse events. Run it on a machine that has the adapter config and secrets. It works with both stores.
+
+1. See what is dead. This step is read-only:
+
+```bash
+ADAPTER_CONFIG=/path/adapter.json npm run outbox -- list-dead --tenant tenant-a
+```
+
+2. Make sure MyCuRe is healthy again. Replaying into a broken receiver only makes the events dead again.
+
+3. Do a dry run. Without `--yes` nothing changes; the tool lists what it would resend:
+
+```bash
+ADAPTER_CONFIG=/path/adapter.json npm run outbox -- replay --tenant tenant-a --since 2026-12-19 --operator "your name" --reason "MyCuRe outage 2026-12-19"
+```
+
+4. Replay for real by repeating the same command with `--yes`. A running adapter copy sends the events within a few seconds, with the same event IDs, so MyCuRe ignores any it already has.
+
+5. Check the result. `list-dead` should show nothing left for that filter. `actions` shows the record of who replayed what and why:
+
+```bash
+ADAPTER_CONFIG=/path/adapter.json npm run outbox -- actions
+```
+
+Rules built into the tool:
+- `replay` and `purge-dead` refuse to run without at least one filter (`--tenant`, `--event`, `--subscriber`, `--since`, `--before`).
+- They need `--operator` and `--reason`, and they are dry runs unless `--yes` is given.
+- Unknown tenants and unconfigured subscriber URLs are refused.
+- `purge-dead --before <date>` deletes dead rows that were dealt with another way. It is recorded like a replay.
+- The tool never prints secrets or the database URL.
+- A replay only resends events the adapter received. Events ERPNext could not send to the adapter (for example, while the adapter was down) are in ERPNext's Webhook Request Log; reconciling those is a separate item.

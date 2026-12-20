@@ -26,6 +26,115 @@ export interface DueDelivery {
   event: MyMarkEvent;
 }
 
+/** Selects dead deliveries for the operator tool. Every set field narrows the selection. */
+export interface DeadFilter {
+  tenants?: string[];
+  subscriber?: string;
+  /** Died at or after (ms). */
+  sinceMs?: number;
+  /** Died before (ms). */
+  beforeMs?: number;
+  eventIds?: string[];
+}
+
+export interface DeadDelivery {
+  rid: number;
+  eventId: string;
+  tenantId: string;
+  type: string;
+  erpDoctype: string;
+  erpName: string;
+  subscriberUrl: string;
+  attempts: number;
+  replays: number;
+  lastError: string | null;
+  diedAt: string;
+}
+
+/** Who did what, recorded in outbox_actions for every replay or purge that changes rows. */
+export interface OutboxAction {
+  operator: string;
+  reason: string;
+  command: "replay" | "purge-dead";
+}
+
+export interface OutboxActionRecord extends OutboxAction {
+  at: string;
+  filter: DeadFilter;
+  rows: number;
+}
+
+export const hasFilter = (f: DeadFilter) => Boolean(f.tenants?.length || f.subscriber || f.sinceMs !== undefined || f.beforeMs !== undefined || f.eventIds?.length);
+
+/** WHERE clause over `outbox o JOIN events e`, with ? placeholders (Postgres converts them to $n). */
+export function deadWhere(f: DeadFilter): { sql: string; params: (string | number)[] } {
+  const w = ["o.status = 'dead'"];
+  const p: (string | number)[] = [];
+  const inList = (col: string, vals: string[]) => {
+    w.push(`${col} IN (${vals.map(() => "?").join(", ")})`);
+    p.push(...vals);
+  };
+  if (f.tenants?.length) inList("e.tenant_id", f.tenants);
+  if (f.eventIds?.length) inList("e.id", f.eventIds);
+  if (f.subscriber) {
+    w.push("o.subscriber_url = ?");
+    p.push(f.subscriber);
+  }
+  if (f.sinceMs !== undefined) {
+    w.push("o.updated_ms >= ?");
+    p.push(f.sinceMs);
+  }
+  if (f.beforeMs !== undefined) {
+    w.push("o.updated_ms < ?");
+    p.push(f.beforeMs);
+  }
+  return { sql: w.join(" AND "), params: p };
+}
+
+export interface DeadRowDb {
+  rid: number | string;
+  event_id: string;
+  tenant_id: string;
+  type: string;
+  data: string;
+  subscriber_url: string;
+  attempts: number | string;
+  replays: number | string;
+  last_error: string | null;
+  updated_ms: number | string;
+}
+export const DEAD_COLS = "e.id AS event_id, e.tenant_id, e.type, e.data, o.subscriber_url, o.attempts, o.replays, o.last_error, o.updated_ms";
+export const rowToDead = (r: DeadRowDb): DeadDelivery => {
+  const d = JSON.parse(r.data) as { erpDoctype: string; erpName: string };
+  return {
+    rid: Number(r.rid),
+    eventId: r.event_id,
+    tenantId: r.tenant_id,
+    type: r.type,
+    erpDoctype: d.erpDoctype,
+    erpName: d.erpName,
+    subscriberUrl: r.subscriber_url,
+    attempts: Number(r.attempts),
+    replays: Number(r.replays),
+    lastError: r.last_error,
+    diedAt: new Date(Number(r.updated_ms)).toISOString(),
+  };
+};
+export const rowToAction = (r: { at_ms: number | string; operator: string; reason: string; command: string; filter: string; rows: number | string }): OutboxActionRecord => ({
+  at: new Date(Number(r.at_ms)).toISOString(),
+  operator: r.operator,
+  reason: r.reason,
+  command: r.command as OutboxAction["command"],
+  filter: JSON.parse(r.filter) as DeadFilter,
+  rows: Number(r.rows),
+});
+
+export function checkReplay(f: DeadFilter, a: OutboxAction): void {
+  if (!hasFilter(f)) throw new Error("refused: a replay or purge needs at least one filter");
+  if (a.command === "purge-dead" && f.beforeMs === undefined) throw new Error("refused: purge-dead needs a --before time");
+  if (!a.operator.trim() || !a.reason.trim()) throw new Error("refused: operator and reason are required");
+}
+
 export interface RateResult {
   allowed: boolean;
   remaining: number;
@@ -56,8 +165,19 @@ export interface AdapterStore {
   /** Operator action: make every pending delivery due now (after a long subscriber outage). Returns rows changed. */
   retryPendingNow(nowMs: number): Promise<number>;
 
-  /** Drop delivered/dead events older than eventCutoffMs, runs older than runCutoffMs, idle rate buckets. */
+  /** Drop delivered events older than eventCutoffMs (dead ones are kept until replayed or purged), runs older
+   * than runCutoffMs, and idle rate buckets. */
   prune(eventCutoffMs: number, runCutoffMs: number, nowMs: number): Promise<void>;
+
+  // Operator tool (dead event replay). Replay and purge refuse an empty filter; dryRun changes nothing.
+  outboxListDead(f: DeadFilter, limit: number): Promise<DeadDelivery[]>;
+  /** Dead -> pending, due now, attempts reset, replays + 1. Returns the rows replayed (or that would be). */
+  outboxReplay(f: DeadFilter, a: OutboxAction, dryRun: boolean, nowMs: number): Promise<DeadDelivery[]>;
+  /** Deletes dead deliveries (needs f.beforeMs). Returns the rows deleted (or that would be). */
+  outboxPurgeDead(f: DeadFilter, a: OutboxAction, dryRun: boolean, nowMs: number): Promise<DeadDelivery[]>;
+  outboxActions(limit: number): Promise<OutboxActionRecord[]>;
+  /** Dead deliveries that died before olderThanMs (start-up warning). */
+  outboxDeadCount(olderThanMs: number): Promise<number>;
 }
 
 export type StoreConfig =
@@ -128,7 +248,28 @@ export class SqliteStore implements AdapterStore {
     this.db.exec("PRAGMA journal_mode = WAL; PRAGMA synchronous = FULL; PRAGMA busy_timeout = 5000;");
     this.tx(() => {
       const version = (this.db.prepare("PRAGMA user_version").get() as { user_version: number }).user_version;
-      if (version >= 2) return;
+      if (version < 2) this.upgradeToV2();
+      if (version < 3) {
+        this.db.exec(`
+          ALTER TABLE outbox ADD COLUMN replays INTEGER NOT NULL DEFAULT 0;
+          CREATE TABLE IF NOT EXISTS outbox_actions (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            at_ms INTEGER NOT NULL,
+            operator TEXT NOT NULL,
+            reason TEXT NOT NULL,
+            command TEXT NOT NULL,
+            filter TEXT NOT NULL,
+            rows INTEGER NOT NULL
+          );
+          PRAGMA user_version = 3;
+        `);
+      }
+    });
+  }
+
+  /** v1 is the G6 outbox file; v2 (G1) adds leases and report runs. */
+  private upgradeToV2(): void {
+    {
       this.db.exec(SQLITE_V1);
       const cols = (this.db.prepare("PRAGMA table_info(outbox)").all() as { name: string }[]).map((c) => c.name);
       if (!cols.includes("lease_owner")) this.db.exec("ALTER TABLE outbox ADD COLUMN lease_owner TEXT");
@@ -143,7 +284,7 @@ export class SqliteStore implements AdapterStore {
         );
         PRAGMA user_version = 2;
       `);
-    });
+    }
   }
 
   private tx<T>(fn: () => T): T {
@@ -234,11 +375,57 @@ export class SqliteStore implements AdapterStore {
 
   async prune(eventCutoffMs: number, runCutoffMs: number): Promise<void> {
     this.tx(() => {
-      const old = "SELECT id FROM events WHERE created_ms < ? AND NOT EXISTS (SELECT 1 FROM outbox o WHERE o.event_id = events.id AND o.status = 'pending')";
+      const old = "SELECT id FROM events WHERE created_ms < ? AND NOT EXISTS (SELECT 1 FROM outbox o WHERE o.event_id = events.id AND o.status IN ('pending', 'dead'))";
       this.db.prepare(`DELETE FROM outbox WHERE event_id IN (${old})`).run(eventCutoffMs);
       this.db.prepare(`DELETE FROM events WHERE id IN (${old})`).run(eventCutoffMs);
       this.db.prepare("DELETE FROM report_runs WHERE updated_ms < ?").run(runCutoffMs);
     });
+  }
+
+  private selectDead(f: DeadFilter, limit?: number): DeadDelivery[] {
+    const w = deadWhere(f);
+    const sql = `SELECT o.rowid AS rid, ${DEAD_COLS} FROM outbox o JOIN events e ON e.id = o.event_id WHERE ${w.sql} ORDER BY o.rowid${limit ? " LIMIT ?" : ""}`;
+    return (this.db.prepare(sql).all(...w.params, ...(limit ? [limit] : [])) as unknown as DeadRowDb[]).map(rowToDead);
+  }
+
+  private recordAction(a: OutboxAction, f: DeadFilter, rows: number, nowMs: number): void {
+    this.db.prepare("INSERT INTO outbox_actions (at_ms, operator, reason, command, filter, rows) VALUES (?, ?, ?, ?, ?, ?)").run(nowMs, a.operator, a.reason, a.command, JSON.stringify(f), rows);
+  }
+
+  async outboxListDead(f: DeadFilter, limit: number): Promise<DeadDelivery[]> {
+    return this.selectDead(f, limit);
+  }
+
+  async outboxReplay(f: DeadFilter, a: OutboxAction, dryRun: boolean, nowMs: number): Promise<DeadDelivery[]> {
+    checkReplay(f, a);
+    return this.tx(() => {
+      const rows = this.selectDead(f);
+      if (dryRun || !rows.length) return rows;
+      const upd = this.db.prepare("UPDATE outbox SET status = 'pending', attempts = 0, next_attempt_ms = ?, replays = replays + 1, lease_owner = NULL, lease_until_ms = NULL, updated_ms = ? WHERE rowid = ? AND status = 'dead'");
+      for (const r of rows) upd.run(nowMs, nowMs, r.rid);
+      this.recordAction(a, f, rows.length, nowMs);
+      return rows;
+    });
+  }
+
+  async outboxPurgeDead(f: DeadFilter, a: OutboxAction, dryRun: boolean, nowMs: number): Promise<DeadDelivery[]> {
+    checkReplay(f, a);
+    return this.tx(() => {
+      const rows = this.selectDead(f);
+      if (dryRun || !rows.length) return rows;
+      const del = this.db.prepare("DELETE FROM outbox WHERE rowid = ? AND status = 'dead'");
+      for (const r of rows) del.run(r.rid);
+      this.recordAction(a, f, rows.length, nowMs);
+      return rows;
+    });
+  }
+
+  async outboxActions(limit: number): Promise<OutboxActionRecord[]> {
+    return (this.db.prepare("SELECT at_ms, operator, reason, command, filter, rows FROM outbox_actions ORDER BY id DESC LIMIT ?").all(limit) as never[]).map(rowToAction);
+  }
+
+  async outboxDeadCount(olderThanMs: number): Promise<number> {
+    return Number((this.db.prepare("SELECT COUNT(*) AS n FROM outbox WHERE status = 'dead' AND updated_ms < ?").get(olderThanMs) as { n: number }).n);
   }
 }
 

@@ -31,6 +31,7 @@ async function subscriber(reply = 204) {
   const got: { id: string; body: string; sigOk: boolean }[] = [];
   let server: http.Server | undefined;
   let port = 0;
+  let status = reply;
   const start = async () => {
     server = http.createServer((req, res) => {
       const chunks: Buffer[] = [];
@@ -40,7 +41,7 @@ async function subscriber(reply = 204) {
         const ts = String(req.headers["x-mymark-timestamp"]);
         const sigOk = req.headers["x-mymark-signature"] === "v1=" + createHmac("sha256", SECRET).update(`${ts}.${body}`).digest("hex");
         got.push({ id: String(req.headers["x-mymark-event-id"]), body, sigOk });
-        res.writeHead(reply).end();
+        res.writeHead(status).end();
       });
     });
     await new Promise<void>((r) => server!.listen(port, "127.0.0.1", r));
@@ -48,7 +49,7 @@ async function subscriber(reply = 204) {
   };
   const stop = () => new Promise<void>((r) => (server ? server.close(() => r()) : r()));
   await start();
-  return { got, start, stop, url: () => `http://127.0.0.1:${port}/events` };
+  return { got, start, stop, url: () => `http://127.0.0.1:${port}/events`, setReply: (n: number) => (status = n) };
 }
 
 const opts = (extra: Partial<OutboxOptions> = {}): OutboxOptions => ({ pollMs: 50, retryBaseMs: 50, maxBackoffMs: 200, maxAttempts: 50, retentionDays: 7, instanceId: "copy-1", ...extra });
@@ -160,6 +161,33 @@ for (const b of BACKENDS) {
     assert.equal(log.filter((l) => l.startsWith(down.url())).length, 3);
     await closeAll(hub);
     await rejecting.stop();
+  });
+
+  t("O7 dead event replay: refused by the subscriber, replayed by an operator, delivered once with the same event ID", async () => {
+    const loc = await b.location();
+    const sub = await subscriber(400); // MyCuRe bug: it refuses the event
+    const log: string[] = [];
+    const s = await store(loc);
+    const hub = new EventHub(s, [{ url: sub.url(), secret: SECRET, tenants: ["tenant-a"] }], (_e, _s, ok, d) => log.push(`${ok}:${d}`), opts());
+    const ev = (await hub.accept("tenant-a", body("CUST-O7"), inbound("CUST-O7")))!;
+    assert.ok(await until(() => log.some((l) => l.includes("gave up"))));
+    await hub.drain();
+    assert.equal((await hub.stats()).dead, 1);
+    await sleep(200);
+    assert.equal(sub.got.length, 1, "a dead delivery is not retried on its own");
+    sub.setReply(204); // MyCuRe fixed
+    const replayed = await s.outboxReplay({ eventIds: [ev.id] }, { operator: "ops-test", reason: "MyCuRe fix deployed", command: "replay" }, false, Date.now());
+    assert.equal(replayed.length, 1);
+    assert.ok(await until(() => sub.got.length === 2), "the running hub sends the replayed delivery");
+    await hub.drain();
+    await sleep(200);
+    assert.equal(sub.got.length, 2, "delivered once after the replay");
+    assert.equal(sub.got[1]!.id, ev.id, "same event ID, so MyCuRe can de-duplicate");
+    assert.equal(sub.got[1]!.sigOk, true);
+    assert.deepEqual(await hub.stats(), { pending: 0, delivered: 1, dead: 0 });
+    assert.match(log.at(-1)!, /^true:HTTP 204 \(attempt 1\)$/, "attempt count restarted at 1");
+    await closeAll(hub);
+    await sub.stop();
   });
 
   t("O5 tenant scoping: events go only to subscribers of that tenant and list() never mixes tenants", async () => {

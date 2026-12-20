@@ -9,7 +9,8 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import pg from "pg";
-import { openStore, type AdapterStore } from "../../src/store.ts";
+import { openStore, type AdapterStore, type OutboxAction } from "../../src/store.ts";
+import { MIGRATIONS } from "../../src/store-postgres.ts";
 import type { MyMarkEvent } from "../../src/webhooks.ts";
 import type { ReportRun } from "../../src/reports.ts";
 import { BACKENDS, dropTestSchemas } from "../helpers/stores.ts";
@@ -112,7 +113,102 @@ for (const b of BACKENDS) {
   });
 }
 
+/** Seeds deliveries and kills them: tenant-a x2 (URL_A), tenant-a x1 (URL_B), tenant-b x1 (URL_A); one stays pending. */
+async function seedDead(s: AdapterStore) {
+  const evs = [ev("tenant-a", "D1"), ev("tenant-a", "D2"), ev("tenant-b", "D3"), ev("tenant-a", "D4")];
+  await s.eventInsert(evs[0]!, "fp-d1", [URL_A], 1000);
+  await s.eventInsert(evs[1]!, "fp-d2", [URL_B], 1000);
+  await s.eventInsert(evs[2]!, "fp-d3", [URL_A], 1000);
+  await s.eventInsert(evs[3]!, "fp-d4", [URL_A], 1000);
+  const due = await s.outboxClaim("me", 1000, 60000, [URL_A, URL_B], 10);
+  for (const d of due) {
+    if (d.event.id === evs[3]!.id) await s.outboxFinish(d.rid, "me", "dead", 12, 5000, "HTTP 400", 5000); // dies later
+    else await s.outboxFinish(d.rid, "me", "dead", 12, 2000, "connect ECONNREFUSED", 2000);
+  }
+  const e5 = ev("tenant-a", "D5");
+  await s.eventInsert(e5, "fp-d5", [URL_A], 1000); // stays pending
+  return { evs, e5 };
+}
+const op = (command: OutboxAction["command"]): OutboxAction => ({ operator: "ops-test", reason: "unit test", command });
+
+for (const b of BACKENDS) {
+  const t = (name: string, fn: () => Promise<void>) => test(`[${b.name}] ${name}`, { skip: b.skip }, fn);
+
+  t("S8 dead deliveries: list with filters; replay needs a filter; dry run changes nothing; tenant-scoped; recorded once", async () => {
+    const s = await openStore(await b.location());
+    const { evs } = await seedDead(s);
+    assert.equal((await s.outboxListDead({}, 100)).length, 4);
+    assert.deepEqual((await s.outboxListDead({ tenants: ["tenant-b"] }, 100)).map((r) => r.eventId), [evs[2]!.id]);
+    assert.equal((await s.outboxListDead({ tenants: ["tenant-a"], subscriber: URL_B }, 100)).length, 1);
+    assert.deepEqual((await s.outboxListDead({ sinceMs: 3000 }, 100)).map((r) => r.eventId), [evs[3]!.id]);
+    assert.equal((await s.outboxListDead({ beforeMs: 3000 }, 100)).length, 3);
+    assert.equal((await s.outboxListDead({}, 2)).length, 2, "limit");
+    const one = (await s.outboxListDead({ eventIds: [evs[0]!.id] }, 100))[0]!;
+    assert.deepEqual({ ...one, rid: 0 }, { rid: 0, eventId: evs[0]!.id, tenantId: "tenant-a", type: "erp.customer.created", erpDoctype: "Customer", erpName: "D1", subscriberUrl: URL_A, attempts: 12, replays: 0, lastError: "connect ECONNREFUSED", diedAt: new Date(2000).toISOString() });
+
+    await assert.rejects(s.outboxReplay({}, op("replay"), false, 9000), /needs at least one filter/);
+    await assert.rejects(s.outboxReplay({ tenants: ["tenant-a"] }, { ...op("replay"), operator: " " }, false, 9000), /operator and reason/);
+    const dry = await s.outboxReplay({ tenants: ["tenant-a"] }, op("replay"), true, 9000);
+    assert.equal(dry.length, 3);
+    assert.equal((await s.outboxStats()).dead, 4, "dry run changed nothing");
+    assert.deepEqual(await s.outboxActions(10), [], "dry run is not recorded");
+
+    const done = await s.outboxReplay({ tenants: ["tenant-a"] }, op("replay"), false, 9000);
+    assert.equal(done.length, 3);
+    assert.deepEqual(await s.outboxStats(), { pending: 4, delivered: 0, dead: 1 }, "tenant-b's dead row untouched");
+    const due = await s.outboxClaim("me", 9000, 60000, [URL_A, URL_B], 10);
+    const replayed = due.filter((d) => d.event.tenantId === "tenant-a" && d.event.data.erpName !== "D5");
+    assert.equal(replayed.length, 3, "replayed rows are due now");
+    assert.ok(replayed.every((d) => d.attempts === 0), "attempt count reset");
+    assert.equal((await s.outboxReplay({ tenants: ["tenant-a"] }, op("replay"), false, 9100)).length, 0, "replaying again changes nothing");
+    const acts = await s.outboxActions(10);
+    assert.equal(acts.length, 1, "only the real replay is recorded");
+    assert.deepEqual({ ...acts[0]!, at: "" }, { at: "", operator: "ops-test", reason: "unit test", command: "replay", filter: { tenants: ["tenant-a"] }, rows: 3 });
+    // A replayed row that dies again shows replays=1.
+    const d1 = replayed.find((d) => d.event.id === evs[0]!.id)!;
+    await s.outboxFinish(d1.rid, "me", "dead", 1, 9500, "HTTP 400", 9500);
+    assert.equal((await s.outboxListDead({ eventIds: [evs[0]!.id] }, 10))[0]!.replays, 1);
+    await s.close();
+  });
+
+  t("S9 dead rows are kept by the prune; purge-dead needs --before and removes only matching dead rows", async () => {
+    const s = await openStore(await b.location());
+    const { evs } = await seedDead(s);
+    await s.prune(1_000_000, 0, 1_000_000); // far past the retention cutoff
+    assert.equal((await s.outboxListDead({}, 100)).length, 4, "the prune no longer deletes dead deliveries");
+    assert.equal(await s.outboxDeadCount(3000), 3, "start-up warning count");
+    await assert.rejects(s.outboxPurgeDead({ tenants: ["tenant-a"] }, op("purge-dead"), false, 9000), /needs a --before/);
+    assert.equal((await s.outboxPurgeDead({ tenants: ["tenant-a"], beforeMs: 3000 }, op("purge-dead"), true, 9000)).length, 2, "dry run count");
+    assert.equal((await s.outboxListDead({}, 100)).length, 4, "dry run changed nothing");
+    const gone = await s.outboxPurgeDead({ tenants: ["tenant-a"], beforeMs: 3000 }, op("purge-dead"), false, 9000);
+    assert.deepEqual(gone.map((r) => r.eventId).sort(), [evs[0]!.id, evs[1]!.id].sort());
+    assert.deepEqual((await s.outboxListDead({}, 100)).map((r) => r.eventId).sort(), [evs[2]!.id, evs[3]!.id].sort());
+    assert.equal((await s.outboxStats()).pending, 1, "the pending delivery is untouched");
+    assert.equal((await s.outboxActions(10))[0]!.command, "purge-dead");
+    await s.close();
+  });
+}
+
 const pgBackend = BACKENDS.find((x) => x.name === "postgres")!;
+
+test("[postgres] S10 a G1 database (schema 1) upgrades to schema 2; its data is kept", { skip: pgBackend.skip }, async () => {
+  const loc = await pgBackend.location();
+  if (loc.kind !== "postgres") throw new Error("unreachable");
+  const c = new pg.Client({ connectionString: loc.url });
+  await c.connect();
+  await c.query("CREATE TABLE adapter_schema (version INTEGER NOT NULL); INSERT INTO adapter_schema VALUES (1);");
+  await c.query(MIGRATIONS[0] as string);
+  await c.query("INSERT INTO events VALUES (1, 'ev-g1', 'tenant-a', 'erp.customer.created', '2026-12-20T00:00:00Z', '{\"erpDoctype\":\"Customer\",\"erpName\":\"X\",\"mymarkRef\":null}', 'fp-g1', 1)");
+  await c.query(`INSERT INTO outbox (event_id, subscriber_url, status, attempts, next_attempt_ms, last_error, updated_ms) VALUES ('ev-g1', '${URL_A}', 'dead', 12, 1, 'HTTP 503', 1)`);
+  const s = await openStore(loc);
+  assert.deepEqual((await c.query("SELECT version FROM adapter_schema")).rows, [{ version: 2 }]);
+  await c.end();
+  const [d] = await s.outboxListDead({}, 10);
+  assert.equal(d?.eventId, "ev-g1");
+  assert.equal(d?.replays, 0);
+  assert.equal((await s.outboxReplay({ eventIds: ["ev-g1"] }, op("replay"), false, 5)).length, 1);
+  await s.close();
+});
 
 test("[postgres] S5 rate limit is shared and atomic across copies", { skip: pgBackend.skip }, async () => {
   const loc = await pgBackend.location();
@@ -137,12 +233,12 @@ test("[postgres] S6 copies starting together migrate the schema once", { skip: p
   if (loc.kind !== "postgres") throw new Error("unreachable");
   const c = new pg.Client({ connectionString: loc.url });
   await c.connect();
-  assert.deepEqual((await c.query("SELECT version FROM adapter_schema")).rows, [{ version: 1 }]);
+  assert.deepEqual((await c.query("SELECT version FROM adapter_schema")).rows, [{ version: 2 }]);
   await c.end();
   await Promise.all(stores.map((s) => s.close()));
 });
 
-test("[sqlite] S7 a G6 outbox file (schema v1) is upgraded in place; its pending delivery survives", async () => {
+test("[sqlite] S7 a G6 outbox file (schema v1) is upgraded in place (to v3); its pending delivery survives", async () => {
   const file = path.join(mkdtempSync(path.join(tmpdir(), "store-")), "outbox.sqlite");
   const old = new DatabaseSync(file);
   old.exec(`
@@ -157,7 +253,7 @@ test("[sqlite] S7 a G6 outbox file (schema v1) is upgraded in place; its pending
   old.close();
   const s = await openStore({ kind: "sqlite", path: file });
   const check = new DatabaseSync(file, { readOnly: true });
-  assert.equal((check.prepare("PRAGMA user_version").get() as { user_version: number }).user_version, 2);
+  assert.equal((check.prepare("PRAGMA user_version").get() as { user_version: number }).user_version, 3);
   check.close();
   const [d] = await s.outboxClaim("me", 2, 60000, [URL_A], 10);
   assert.equal(d?.event.id, "ev-g6");

@@ -33,6 +33,8 @@ export interface Received {
 export interface Harness {
   app: AdapterApp;
   storeKind: "sqlite" | "postgres";
+  /** The config as a file (secret refs only, no values), for running scripts/outbox.ts against this adapter. */
+  configPath: string;
   /** HTTP status the test subscriber answers with (204 normally; set 503 to simulate MyCuRe being down). */
   subscriberStatus: number;
   /** Stop the adapter and start a new instance on the same config, audit log and outbox file. */
@@ -122,6 +124,8 @@ export async function startHarness(opts: { store?: "sqlite" | "postgres" } = {})
     },
     subscribers: [{ url: `http://127.0.0.1:${subPort}/events`, secretRef: "file:subscriber-test.key", tenants: ["tenant-a"] }],
   });
+  const configPath = path.join(dir, "adapter.json");
+  writeFileSync(configPath, JSON.stringify(cfg), { mode: 0o600 });
   let app = await createAdapter(cfg);
   await new Promise<void>((r) => app.server.listen(PORT, "127.0.0.1", r));
   const base = `http://127.0.0.1:${PORT}`;
@@ -132,6 +136,7 @@ export async function startHarness(opts: { store?: "sqlite" | "postgres" } = {})
       return app;
     },
     storeKind: cfg.store.kind,
+    configPath,
     get subscriberStatus() {
       return state.subscriberStatus;
     },

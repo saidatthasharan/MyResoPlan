@@ -4,6 +4,7 @@
 import { before, after, test } from "node:test";
 import assert from "node:assert/strict";
 import { createHmac } from "node:crypto";
+import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { startHarness, waitFor, SECRETS, type Harness } from "./harness.ts";
@@ -324,4 +325,33 @@ test("T18 durable outbox: event accepted while the subscriber is down survives a
   const feed = await h.call("GET", "/erp/v1/events", { token: A() });
   assert.ok(feed.json.data.some((e: any) => e.id === id), "pull API still lists the event after restart");
   assert.equal(verifyAuditChain(h.auditPath).ok, true, "audit chain intact across the restart");
+});
+
+test("T19 dead event replay: refused by the subscriber, replayed with the operator tool, delivered once with the same ID", async () => {
+  const body = JSON.stringify({ event: "customer.updated", doctype: "Customer", name: `Replay ${RUN}`, modified: "2026-12-20 00:00:00", mymark_ref: "" });
+  const sig = createHmac("sha256", readFileSync(path.join(SECRETS, "tenant-a-webhook-secret"), "utf8").trim()).update(body).digest("base64");
+  const audit = () => readFileSync(h.auditPath, "utf8").trim().split("\n").map((l) => JSON.parse(l));
+  h.subscriberStatus = 400; // MyCuRe refuses the event (a bug on its side)
+  const r = await h.call("POST", "/erp/v1/webhooks/tenant-a", { raw: body, headers: { "X-Frappe-Webhook-Signature": sig } });
+  assert.equal(r.status, 202);
+  const id = r.json.eventId as string;
+  assert.ok(await waitFor(() => audit().find((e) => e.action === "event.deliver" && e.requestId === id && /gave up: rejected by subscriber/.test(e.detail ?? "")), 10000, 200), "delivery went dead");
+  h.subscriberStatus = 204; // MyCuRe fixed
+
+  const tool = (...args: string[]) =>
+    execFileSync(process.execPath, ["--disable-warning=ExperimentalWarning", "scripts/outbox.ts", ...args], { cwd: path.resolve(import.meta.dirname, "../.."), env: { ...process.env, ADAPTER_CONFIG: h.configPath }, encoding: "utf8" });
+  const listed = JSON.parse(tool("list-dead", "--event", id, "--json"));
+  assert.equal(listed.count, 1);
+  assert.equal(listed.rows[0].lastError, "HTTP 400");
+  assert.match(tool("replay", "--event", id, "--operator", "it-operator", "--reason", "MyCuRe fix deployed"), /^DRY RUN: 1 delivery would be replayed/m);
+  assert.match(tool("replay", "--event", id, "--operator", "it-operator", "--reason", "MyCuRe fix deployed", "--yes"), /^1 delivery replayed; a running adapter copy will send them now\./m);
+
+  assert.ok(await waitFor(() => audit().find((e) => e.action === "event.deliver" && e.requestId === id && e.outcome === "ok"), 10000, 200), "delivered after the replay");
+  await h.app.events.drain();
+  const hits = h.received.filter((x) => JSON.parse(x.body).id === id);
+  assert.equal(hits.length, 2, "one refused attempt, one successful delivery after the replay");
+  assert.equal(hits[1]!.validSignature, true);
+  assert.equal(JSON.parse(tool("list-dead", "--event", id, "--json")).count, 0);
+  const acts = JSON.parse(tool("actions", "--json"));
+  assert.ok(acts.rows.some((a: any) => a.operator === "it-operator" && a.command === "replay" && a.rows === 1 && a.filter.eventIds[0] === id), "the replay is recorded with operator and reason");
 });
