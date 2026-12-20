@@ -1,5 +1,7 @@
 {
- "run": "mxva5nvp",
+ "run": "mxvm5me0",
+ "sink": "store",
+ "store": "postgres",
  "lines": 110,
  "chainIntact": true,
  "byOutcome": {
@@ -24,7 +26,7 @@
   "webhook.receive"
  ],
  "records": {
-  "customerA": "IT Adapter Customer mxva5nvp",
-  "salesOrderA": "SAL-ORD-2026-00023"
+  "customerA": "IT Adapter Customer mxvm5me0",
+  "salesOrderA": "SAL-ORD-2026-00027"
  }
 }

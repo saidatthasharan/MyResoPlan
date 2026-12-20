@@ -1,0 +1,193 @@
+Central audit (G8) and CRM fixes C-03/C-04: test runs (plan: docs/phase-7/10-audit-and-crm-security-plan.md)
+Date: 2026-12-20. Adapter: MyResoPlan 3c3a77f. CRM: MyMark_CRM branch claude/crm-security-c03-c04 at 70458a5 (on PR #7's 1fdfb69).
+Node 22.23.5 locally; Postgres 16 local test database. All outputs below are copied from actual runs.
+
+== A. Adapter unit tests, local, both stores (MYMARK_REQUIRE_PG=1)
+# tests 71 / # pass 71 / # fail 0 / # skipped 0   (55 before + 16 new: AU1-AU5, AU7, AU8 on both stores; AU6 per store; AU9; AU10)
+
+== B. Adapter live suite against the live ERPNext tenants, audit sink = store
+-- SQLite store:
+ok 1 - T01 health is public and minimal; security headers set
+ok 2 - T02 authentication: no token, bad token, expired token -> 401 with normalized body
+ok 3 - T03 authorization: tenant not granted to client and missing scope -> 403
+ok 4 - T04 input validation: bad JSON, unknown fields, bad types, missing Idempotency-Key, wrong content type
+ok 5 - T05 create customer in tenant-a is idempotent (201, replay 200, conflicting replay 409)
+ok 6 - T06 tenant isolation: tenant-a's customer is invisible to tenant-b (get, search, same key)
+ok 7 - T07 items list and sales order create (draft, then submitted) with idempotency
+ok 8 - T08 ERP validation errors are normalized (422/404) without tracebacks
+ok 9 - T09 invoices and AR summary for an invoiced customer; tenant-b cannot see them
+ok 10 - T10 async report: Stock Balance runs as an ERPNext prepared report (202, poll, completed)
+ok 11 - T11 async report: Accounts Receivable Summary (non-prepared, same contract)
+ok 12 - T12 webhooks: ERPNext's signed event for the new customer reaches the adapter and the signed subscriber
+ok 13 - T13 webhooks: forged, wrong-tenant and replayed deliveries are rejected or de-duplicated
+ok 14 - T14 rate limiting: per tenant+client bucket returns 429 with Retry-After
+ok 15 - T15 upstream failures are normalized: unreachable ERP -> 503, untrusted TLS -> 502
+ok 16 - T16 audit log: every request recorded, chain intact, no tokens or secrets in it
+ok 17 - T17 key rotation: old and new keys work during overlap; a retired key is refused
+ok 18 - T18 durable outbox: event accepted while the subscriber is down survives an adapter restart and is delivered
+ok 19 - T19 dead event replay: refused by the subscriber, replayed with the operator tool, delivered once with the same ID
+# tests 19
+# pass 19
+# fail 0
+# skipped 0
+-- Postgres store:
+ok 1 - T01 health is public and minimal; security headers set
+ok 2 - T02 authentication: no token, bad token, expired token -> 401 with normalized body
+ok 3 - T03 authorization: tenant not granted to client and missing scope -> 403
+ok 4 - T04 input validation: bad JSON, unknown fields, bad types, missing Idempotency-Key, wrong content type
+ok 5 - T05 create customer in tenant-a is idempotent (201, replay 200, conflicting replay 409)
+ok 6 - T06 tenant isolation: tenant-a's customer is invisible to tenant-b (get, search, same key)
+ok 7 - T07 items list and sales order create (draft, then submitted) with idempotency
+ok 8 - T08 ERP validation errors are normalized (422/404) without tracebacks
+ok 9 - T09 invoices and AR summary for an invoiced customer; tenant-b cannot see them
+ok 10 - T10 async report: Stock Balance runs as an ERPNext prepared report (202, poll, completed)
+ok 11 - T11 async report: Accounts Receivable Summary (non-prepared, same contract)
+ok 12 - T12 webhooks: ERPNext's signed event for the new customer reaches the adapter and the signed subscriber
+ok 13 - T13 webhooks: forged, wrong-tenant and replayed deliveries are rejected or de-duplicated
+ok 14 - T14 rate limiting: per tenant+client bucket returns 429 with Retry-After
+ok 15 - T15 upstream failures are normalized: unreachable ERP -> 503, untrusted TLS -> 502
+ok 16 - T16 audit log: every request recorded, chain intact, no tokens or secrets in it
+ok 17 - T17 key rotation: old and new keys work during overlap; a retired key is refused
+ok 18 - T18 durable outbox: event accepted while the subscriber is down survives an adapter restart and is delivered
+ok 19 - T19 dead event replay: refused by the subscriber, replayed with the operator tool, delivered once with the same ID
+# tests 19
+# pass 19
+# fail 0
+# skipped 0
+-- Audit summary written by T16 (Postgres run): poc/evidence/phase-7/adapter-audit-summary.json (sink store, 110 records, chain intact)
+
+== C. Two adapter copies on one Postgres store, both writing to the central audit table
+ok 1 - M1 report runs: started on copy A, followed on copy B; tenant-b gets 404 on both copies
+ok 2 - M2 webhook dedupe is shared: the same signed ERPNext delivery sent to A then B is one event, visible on both
+ok 3 - M3 with both copies polling, every event is delivered exactly once
+ok 4 - M4 rate limit is shared: one tenant+client bucket across both copies
+ok 5 - M7 a replayed dead delivery is sent exactly once while both copies are running
+ok 6 - M5 copy A stops with undelivered events (subscriber down); copy B delivers them when the subscriber is back
+ok 7 - M6 each copy's audit chain is intact (read through copy B, after copy A has stopped)
+ok 8 - M8 central audit: one operator check over the shared table reports both copies' chains intact
+# tests 8
+# pass 8
+# fail 0
+# skipped 0
+
+== D. Latency of an audited request (401, no ERPNext call), 500 sequential requests after 50 warm-up, milliseconds, client-side
+   The audit write happens after the response is sent. SQLite writes are synchronous, so they delay the next request.
+{
+ "sqlite/file": {
+  "n": 500,
+  "p50": 0.21,
+  "p95": 0.4,
+  "p99": 0.54
+ },
+ "sqlite/store": {
+  "n": 500,
+  "p50": 0.75,
+  "p95": 1.02,
+  "p99": 1.3
+ },
+ "postgres/file": {
+  "n": 500,
+  "p50": 0.16,
+  "p95": 0.32,
+  "p99": 0.92
+ },
+ "postgres/store": {
+  "n": 500,
+  "p50": 0.19,
+  "p95": 0.36,
+  "p99": 1.19
+ }
+}
+
+== E. Real adapter database mymark_adapter: schema 2 -> 3, data kept (row counts before / after)
+{
+ "before": {
+  "schema": 2,
+  "events": 10,
+  "outbox": 10,
+  "report_runs": 0,
+  "outbox_actions": 0
+ },
+ "after": {
+  "schema": 3,
+  "events": 10,
+  "outbox": 10,
+  "report_runs": 0,
+  "outbox_actions": 0
+ },
+ "auditChains": 0
+}
+
+== F. CRM suite (unit + integration + live ERP tests) against the adapter running with the store audit sink (before the CRM changes)
+ Test Files  12 passed (12)
+      Tests  109 passed (109)
+-- npm run audit -- verify on that adapter after the run:
+poc-e2e-1: 42 records, intact, head 42 08af9c95143edd11179cc8f8fd3d300a1e8de9de1f14a2dbb560401f1b160419
+1 chains intact
+
+== G. Adapter image built locally, smoke test (database URL redacted)
+== 1. image metadata
+user: 65532:65532
+== 2. image contents
+app files: 1061; no tests, configs, keys, state files or dev packages
+== 3. SQLite store, read-only root filesystem, all capabilities dropped
+/health: 200
+process uid: 65532
+write to /app: refused (EROFS)
+unauthenticated /erp/v1/events: 401
+operator tool: '0 dead deliveries'
+audit verify (file sink): '1 chains intact'
+== 4. Postgres store
+/health: 200
+operator tool against Postgres: '0 dead deliveries'
+audit verify (store sink, Postgres): intact
+SMOKE OK: myresoplan-erpnext-adapter:g8
+
+== H. GitHub CI for 3c3a77f: run 50604932057, conclusion success
+156148029281	security	success
+156148029530	typecheck-and-unit-sqlite	success
+156148029623	unit-postgres	success
+156148216015	image	success
+typecheck-and-unit-sqlite: # tests 71 / # pass 42 / # fail 0 / # skipped 29 (Postgres tests are run in the next job)
+unit-postgres: # tests 71 / # pass 71 / # fail 0 / # skipped 0
+security: gitleaks 'no leaks found'; npm audit 'found 0 vulnerabilities'; licence check: 15 runtime packages, 0 outside the allowlist
+image: smoke 'audit verify (file sink): 1 chains intact', 'audit verify (store sink, Postgres): intact', 'SMOKE OK'; Trivy: debian 13.8 0, every npm package 0
+
+== I. CRM after the C-03/C-04 changes
+-- tsc --noEmit: no errors
+-- Full suite with live ERP tests:
+ Test Files  13 passed (13)
+      Tests  118 passed (118)
+   118 = 109 before + 8 unit (tests/unit/security.test.ts: CS1-CS4) + 1 integration (revoked/disabled token through the real routes)
+-- The CRM's own ERP event receiver tests (CS5) are among the 118 and pass.
+
+== J. CRM production build (vite build, NODE_ENV=production, CRM_CSP_MODE=enforce) in headless Chromium
+-- Response headers:
+   (see the plan's header table; checked with curl: all present, CSP enforced, HSTS set)
+-- Page load:
+{
+ "title": "MyMark CRM — AI-Native Customer Relationship Operating System",
+ "appRendered": true,
+ "cspViolations": [],
+ "consoleCspMessages": [],
+ "failedRequestHosts": []
+}
+-- Clicking 'Continue with Google', FIRST CSP version: 1 violation found
+   script-src-elem blocked https://apis.google.com/js/api.js (Firebase Auth loads Google's API loader). Fixed: https://apis.google.com added to script-src.
+-- Same click after the fix:
+{
+ "popupOpened": false,
+ "popupHost": null,
+ "mainPageCspViolations": [],
+ "consoleCspMessages": [],
+ "hostsRequested": [
+  "127.0.0.1:3999",
+  "apis.google.com",
+  "fonts.googleapis.com",
+  "fonts.gstatic.com"
+ ]
+}
+   NOT RUN: the rest of Google sign-in. This session's network refuses apis.google.com (proxy 403), and a real sign-in
+   needs a real Google account. The CSP stays report-only until the owner checks sign-in in a browser.
+
+== K. Secret scans before each commit: scripts/check-no-secrets.sh OK; gitleaks protect --staged: no leaks; known-value scan: 188 values, 0 leaks (both repositories)

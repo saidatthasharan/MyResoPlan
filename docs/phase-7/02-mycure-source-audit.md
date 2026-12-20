@@ -126,8 +126,8 @@ Verified in this session ("V") or carried from the repo's own audit, where its s
 |---|---|---|---|
 | C-01 (A, S1) | **Critical on `main`** | Role permissions are not enforced on `main`: any signed-in workspace member can write anything | Fixed on both feature branches, **not on `main`** |
 | C-02 (A, S2) | High on `main` | Linked IDs not checked against tenant/account on `main` | Fixed on branches |
-| C-03 (V) | Medium | **No rate limiting and no security headers** (CSP, HSTS, frame options): `server.ts` has none, and a grep for rate-limit/helmet/CSP finds nothing | Open (roadmap R1.6) |
-| C-04 (V) | Medium | `verifyIdToken(token)` is called **without** `checkRevoked`, so a disabled or signed-out user's token stays valid until it expires (up to 1 h) | Open (new) |
+| C-03 (V) | Medium | **No rate limiting and no security headers** (CSP, HSTS, frame options): `server.ts` has none, and a grep for rate-limit/helmet/CSP finds nothing | **Fixed in code** on MyMark_CRM branch `claude/crm-security-c03-c04` (not merged): headers, CSP report-only, in-memory rate limits. See `10-audit-and-crm-security-plan.md` §11 |
+| C-04 (V) | Medium | `verifyIdToken(token)` is called **without** `checkRevoked`, so a disabled or signed-out user's token stays valid until it expires (up to 1 h) | **Fixed in code** on branch `claude/crm-security-c03-c04` (not merged): `verifyIdToken(token, true)` |
 | C-05 (V) | Low–Medium | `firebase-applet-config.json` commits a Google Cloud API key (gitleaks rule `gcp-api-key`). Firebase web keys are designed to be public, but the key should be **restricted** (HTTP referrers + only the Firebase APIs) in Google Cloud, or it can be used on that project's quota | Open: owner action in Google Cloud console; rotation not required if restricted |
 | C-06 (V) | Low | 1 moderate dependency advisory: esbuild dev server (GHSA-67mh-4wv8-2f99), pulled in by build tools (`drizzle-kit`, `vite`, `tsx`). Dev-time only | Open |
 | C-07 (A, S8) | Medium | AI usage limits counted, not enforced | Open (R1.5) |

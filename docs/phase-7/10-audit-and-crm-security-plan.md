@@ -1,6 +1,6 @@
 # Central audit (G8) and CRM security fixes (C-03, C-04): plan only, not built
 
-Status: **plan, awaiting owner approval.** Nothing in this document is built. Nothing is deployed.
+Status: **approved and implemented 2026-12-20** (all recommended choices: AD-1 to AD-3, BD-1 to BD-3). Results: §11. Nothing is deployed. The text below is the plan as approved.
 
 Scope:
 - Part A: G8, in `adapters/erpnext-adapter/` (this repository).
@@ -220,3 +220,42 @@ Six small commits across 2 repositories. No new packages in either. No new servi
 | BD-3 | Shared CRM rate limit | Not now (in-memory, documented) |
 
 "Approve plan 10" approves the recommended choice for each. Otherwise name the ones to change.
+
+## 11. Results (2026-12-20)
+
+Evidence: `poc/evidence/phase-7/g8-audit-and-crm-security-test-runs.txt`.
+
+Commits:
+- MyResoPlan 3c3a77f (adapter G8).
+- MyMark_CRM branch `claude/crm-security-c03-c04`: c3b6fbd (C-04) and 70458a5 (C-03), stacked on PR #7. **No pull request was opened.**
+
+| # | Acceptance criterion | Result |
+|---|---|---|
+| 1 | Adapter unit tests on both stores in CI; Postgres skips 0 | **Pass.** CI run 50604932057: SQLite job 71 tests, 42 pass, 29 skipped (the Postgres ones); Postgres job 71/71, 0 skipped. Locally 71/71. |
+| 2 | Live suite 19/19 on SQLite and Postgres with `sink: "store"`; two-copy suite 8/8 | **Pass.** 19/19 on SQLite, 19/19 on Postgres, 8/8 two-copy (including M8). |
+| 3 | `verify` exits 0 when clean, 1 after a planted edit | **Pass.** AU10 (file, operator tool), AU2/AU3 (store: edit, deletion, removed last records), all on throw-away test data. |
+| 4 | Real `mymark_adapter` database migrates 2 → 3 with data kept | **Pass.** 10 events and 10 outbox rows before and after. |
+| 5 | CRM: existing tests and CS1–CS5 pass; live ERP suite passes | **Pass.** 118/118 (109 before + 9 new), live ERP tests included. |
+| 6 | CRM production build: 0 CSP violations in headless Chromium | **Pass, after one fix.** Page load: 0. Clicking Google sign-in with the first CSP: 1 violation (Firebase loads `apis.google.com/js/api.js`), so `https://apis.google.com` was added to `script-src`; then 0. **Not run:** the rest of Google sign-in. This session's network refuses `apis.google.com`, and a real sign-in needs a real Google account. |
+| 7 | CI green; secret scans clean on both repositories | **Pass.** CI run 50604932057 green (gitleaks, npm audit 0, licences 15 OK, Trivy 0). Pre-commit scans clean on both repositories. The CRM repository has no CI, so its tests were run here only. |
+| 8 | Image rebuilt in CI, smoke test passes with `scripts/audit.ts` | **Pass.** In CI and locally. The smoke test now also runs `audit verify` on the file sink and the Postgres store sink. |
+
+Measured latency of an audited request (§A5; no target was set). 500 requests, milliseconds, median and 95th percentile:
+
+| Store | File sink | Store sink |
+|---|---|---|
+| SQLite | 0.21 / 0.40 | 0.75 / 1.02 |
+| Postgres | 0.16 / 0.32 | 0.19 / 0.36 |
+
+On SQLite the store write is synchronous, so it delays the next request by about 0.5 ms.
+
+Small differences from the plan text:
+- The per-user CRM limit is attached in `src/server/crmRoutes.ts`, right after `requireAuth`. The plan listed only `server.ts`.
+- Default CRM limits per minute: 600 per IP, 300 per user, 600 on the ERP receiver. They are set generously so normal use is never limited. Their only job is to stop floods. Each can be lowered per environment.
+- Adapter test AU10 (the operator tool) was added to the planned AU1–AU9.
+
+Still open:
+- **Owner browser check of Google sign-in** with the production build, then set `CRM_CSP_MODE=enforce`.
+- **Merge order:** `feat/workspace-invitations`, then PR #7, then a pull request for `claude/crm-security-c03-c04` (opened only when you ask).
+- **AD-3:** a separate table-owner role, so the audit table is write-once in fact, not only tamper-evident.
+- An off-host copy of the audit, and a scheduled `verify` run (deployment).
