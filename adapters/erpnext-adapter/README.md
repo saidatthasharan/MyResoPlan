@@ -77,17 +77,39 @@ To rotate a key with no downtime:
 
 At most 3 keys can be active per client.
 
+## Shared state: SQLite or Postgres (`store`)
+
+The adapter keeps report runs, events, the delivery outbox and webhook dedupe in a store, so they survive restarts.
+
+| `store.kind` | Use it for | What is shared |
+|---|---|---|
+| `sqlite` (`path`) | Development and **one adapter copy** | The file is created with mode 600. Rate limits stay in memory and reset on restart, which is harmless. |
+| `postgres` (`urlRef`, optional `caFile`, `poolMax`) | **Two or more copies** (uptime, zero-downtime deploys) | Everything, including rate limits: all copies see the same report runs, events, dedupe and limits. |
+
+Postgres rules:
+- Give the adapter **its own database and user**. Never point it at MyCuRe's database or ERPNext's MariaDB.
+- `urlRef` is a secret ref (`file:` or `env:`) to a `postgres://user:password@host:port/db` URL. Never put the URL in the config file.
+- Outside one machine, set `caFile` so the connection uses TLS and the server certificate is verified.
+- The schema is created or upgraded at start-up. Copies starting together take turns (an advisory lock).
+- Give each copy its own `instanceId` (default: hostname-pid) and its own `auditLogPath` (one audit chain per copy; central audit is gap G8).
+- Keep the copies' clocks in sync (NTP). Retry times and leases use each copy's clock.
+- Example: `config/adapter.postgres.example.json`.
+
+Upgrading from a G6 outbox file: point `store.path` at the old file. It is upgraded in place, and pending deliveries are kept (unit test S7).
+
 ## Event outbox (durable delivery)
 
-Every accepted ERPNext event is saved to a SQLite file (`outboxPath`, created with mode 600) before it is sent.
-Deliveries are retried from that file with exponential backoff, so events survive an offline subscriber and an adapter restart.
+Every accepted ERPNext event is saved to the store before it is sent. Deliveries are retried from the store with exponential backoff, so events survive an offline subscriber and an adapter restart.
 
 - Settings (`outbox` in the config; defaults shown in `config/adapter.example.json`):
   - `pollMs`: how often due retries are checked.
   - `retryBaseMs` and `maxBackoffMs`: the first retry delay, which doubles up to the maximum.
   - `maxAttempts`: how many failed attempts before a delivery is marked `dead`.
   - `retentionDays`: how long delivered events are kept, for the pull feed and dedupe.
+- With several copies, each due delivery is **leased** by one copy at a time (60 s). A copy that is shut down normally releases its leases. If a copy crashes, its leased rows are picked up by another copy after the lease ends.
 - A subscriber answering 4xx (other than 429) is not retried; the row is marked `dead`. Every attempt is written to the audit log (`event.deliver`).
 - Delivery is at least once. Subscribers must ignore an `X-MyMark-Event-Id` they have already processed.
-- Keep the file on persistent storage, back it up with the audit log, and run **one adapter process per file** (see gap G1).
-- Never commit the file; `*.sqlite` is git-ignored.
+- The pull feed (`GET /erp/v1/events?after=`) is ordered by insert order. With several copies writing at the same moment, an event can commit just after a later one, so a consumer that pages strictly by `after` may skip it. Treat the signed push as the primary channel.
+- Back up the SQLite file or the Postgres database together with the audit logs. Never commit a state file; `*.sqlite` is git-ignored.
+
+Postgres tests use a separate test database. The URL comes from `MYMARK_TEST_PG_URL`, or the secrets file `adapter-postgres-test-url`. Each test uses a fresh schema, dropped at the end. Run the live suite on Postgres with `ADAPTER_TEST_STORE=postgres npm run test:integration`.

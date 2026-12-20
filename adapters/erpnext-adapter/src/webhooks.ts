@@ -8,10 +8,8 @@
 import { createHash, createHmac, randomUUID, timingSafeEqual } from "node:crypto";
 import http from "node:http";
 import https from "node:https";
-import { closeSync, existsSync, mkdirSync, openSync } from "node:fs";
-import path from "node:path";
-import { DatabaseSync } from "node:sqlite";
 import { z } from "zod";
+import type { AdapterStore, DueDelivery } from "./store.ts";
 
 export function verifyFrappeSignature(rawBody: Buffer, header: string | undefined, secret: string): boolean {
   if (!header || header.length > 200) return false;
@@ -53,8 +51,6 @@ export interface Subscriber {
 }
 
 export interface OutboxOptions {
-  /** SQLite file holding events and the delivery outbox (created mode 600). */
-  path: string;
   /** How often due deliveries are retried. */
   pollMs: number;
   /** First retry delay; doubles per attempt up to maxBackoffMs. */
@@ -64,81 +60,50 @@ export interface OutboxOptions {
   maxAttempts: number;
   /** Events (and their dedupe fingerprints) older than this are pruned once no delivery is pending. */
   retentionDays: number;
+  /** Identifies this adapter copy in outbox leases. */
+  instanceId: string;
 }
 
 export type DeliveryCallback = (ev: MyMarkEvent, sub: string, ok: boolean, detail: string) => void;
 
-interface EventRow {
-  id: string;
-  tenant_id: string;
-  type: string;
-  occurred_at: string;
-  data: string;
-}
-
-const toEvent = (r: EventRow): MyMarkEvent => ({ id: r.id, tenantId: r.tenant_id, type: r.type, occurredAt: r.occurred_at, data: JSON.parse(r.data) });
+/** A claimed delivery stays leased this long; longer than the 5 s HTTP timeout, so it cannot expire mid-attempt. */
+const LEASE_MS = 60_000;
 
 /**
- * Durable event store + delivery outbox (gap G6).
- * Every accepted event is written to SQLite, together with one outbox row per subscriber, in one transaction
- * BEFORE any delivery is attempted. Deliveries are retried from the file with exponential backoff, so events
- * survive an offline subscriber and an adapter restart. Delivery is at-least-once: subscribers de-duplicate on
- * X-MyMark-Event-Id, which stays the same across retries. Single adapter process per file (see G1).
+ * Durable event store + delivery outbox (gaps G6 and G1).
+ * Every accepted event is written to the store, together with one outbox row per subscriber, in one transaction
+ * BEFORE any delivery is attempted. Deliveries are retried from the store with exponential backoff, so events
+ * survive an offline subscriber and an adapter restart. With the Postgres store several adapter copies share the
+ * outbox: each due row is leased by one copy at a time, and the dedupe fingerprint is shared, so an ERPNext retry
+ * landing on another copy is still recognised. Delivery is at-least-once: subscribers de-duplicate on
+ * X-MyMark-Event-Id, which stays the same across retries and copies.
  */
 export class EventHub {
-  private readonly db: DatabaseSync;
+  private readonly store: AdapterStore;
   private readonly subscribers: Subscriber[];
   private readonly onDelivery: DeliveryCallback;
   private readonly opts: OutboxOptions;
   private readonly pending = new Set<Promise<void>>();
-  private readonly inFlight = new Set<number>();
   private timer: NodeJS.Timeout | undefined;
   private closed = false;
+  private polling = false;
+  private pollAgain = false;
   private lastPrune = 0;
 
-  constructor(subscribers: Subscriber[], onDelivery: DeliveryCallback, opts: OutboxOptions) {
+  constructor(store: AdapterStore, subscribers: Subscriber[], onDelivery: DeliveryCallback, opts: OutboxOptions) {
+    this.store = store;
     this.subscribers = subscribers;
     this.onDelivery = onDelivery;
     this.opts = opts;
-    mkdirSync(path.dirname(opts.path), { recursive: true, mode: 0o700 });
-    if (!existsSync(opts.path)) closeSync(openSync(opts.path, "a", 0o600));
-    this.db = new DatabaseSync(opts.path);
-    this.db.exec(`
-      PRAGMA journal_mode = WAL;
-      PRAGMA synchronous = FULL;
-      PRAGMA busy_timeout = 5000;
-      CREATE TABLE IF NOT EXISTS events (
-        seq INTEGER PRIMARY KEY AUTOINCREMENT,
-        id TEXT NOT NULL UNIQUE,
-        tenant_id TEXT NOT NULL,
-        type TEXT NOT NULL,
-        occurred_at TEXT NOT NULL,
-        data TEXT NOT NULL,
-        fingerprint TEXT NOT NULL UNIQUE,
-        created_ms INTEGER NOT NULL
-      );
-      CREATE INDEX IF NOT EXISTS events_tenant ON events (tenant_id, seq);
-      CREATE TABLE IF NOT EXISTS outbox (
-        rowid INTEGER PRIMARY KEY AUTOINCREMENT,
-        event_id TEXT NOT NULL REFERENCES events(id),
-        subscriber_url TEXT NOT NULL,
-        status TEXT NOT NULL CHECK (status IN ('pending', 'delivered', 'dead')),
-        attempts INTEGER NOT NULL DEFAULT 0,
-        next_attempt_ms INTEGER NOT NULL,
-        last_error TEXT,
-        updated_ms INTEGER NOT NULL,
-        UNIQUE (event_id, subscriber_url)
-      );
-      CREATE INDEX IF NOT EXISTS outbox_due ON outbox (status, next_attempt_ms);
-    `);
-    // Deliveries left pending by a previous run (crash, restart, subscriber down) are picked up by the poll loop.
+    // Deliveries left pending by a previous run (crash, restart, subscriber down), or by another copy, are
+    // picked up by the poll loop.
     this.timer = setInterval(() => this.poll(), opts.pollMs);
     this.timer.unref();
     queueMicrotask(() => this.poll());
   }
 
-  /** Accept a verified inbound event. Returns null when it is a duplicate delivery (also across restarts). */
-  accept(tenantId: string, rawBody: Buffer, parsed: z.infer<typeof InboundEventSchema>): MyMarkEvent | null {
+  /** Accept a verified inbound event. Returns null when it is a duplicate delivery (also across restarts and copies). */
+  async accept(tenantId: string, rawBody: Buffer, parsed: z.infer<typeof InboundEventSchema>): Promise<MyMarkEvent | null> {
     const fp = tenantId + ":" + createHash("sha256").update(rawBody).digest("hex");
     const ev: MyMarkEvent = {
       id: randomUUID(),
@@ -147,95 +112,85 @@ export class EventHub {
       occurredAt: new Date().toISOString(),
       data: { erpDoctype: parsed.doctype, erpName: parsed.name, mymarkRef: parsed.mymark_ref || null },
     };
-    const now = Date.now();
-    const subs = this.subscribers.filter((s) => s.tenants.includes(tenantId));
-    this.db.exec("BEGIN IMMEDIATE");
-    try {
-      const ins = this.db
-        .prepare("INSERT INTO events (id, tenant_id, type, occurred_at, data, fingerprint, created_ms) VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT (fingerprint) DO NOTHING")
-        .run(ev.id, ev.tenantId, ev.type, ev.occurredAt, JSON.stringify(ev.data), fp, now);
-      if (ins.changes === 0) {
-        this.db.exec("ROLLBACK");
-        return null;
-      }
-      const ob = this.db.prepare("INSERT INTO outbox (event_id, subscriber_url, status, next_attempt_ms, updated_ms) VALUES (?, ?, 'pending', ?, ?)");
-      for (const s of subs) ob.run(ev.id, s.url, now, now);
-      this.db.exec("COMMIT");
-    } catch (e) {
-      this.db.exec("ROLLBACK");
-      throw e;
-    }
-    this.poll(); // first attempt right away; the event is already safe on disk
+    const urls = this.subscribers.filter((s) => s.tenants.includes(tenantId)).map((s) => s.url);
+    if (!(await this.store.eventInsert(ev, fp, urls, Date.now()))) return null;
+    this.poll(); // first attempt right away; the event is already safe in the store
     return ev;
   }
 
   /** Pull API: events for ONE tenant only, oldest first; at most 500. */
-  list(tenantId: string, afterId?: string): MyMarkEvent[] {
-    const after = afterId ? (this.db.prepare("SELECT seq FROM events WHERE id = ? AND tenant_id = ?").get(afterId, tenantId) as { seq: number } | undefined) : undefined;
-    const rows = after
-      ? this.db.prepare("SELECT id, tenant_id, type, occurred_at, data FROM events WHERE tenant_id = ? AND seq > ? ORDER BY seq LIMIT 500").all(tenantId, after.seq)
-      : this.db.prepare("SELECT * FROM (SELECT seq, id, tenant_id, type, occurred_at, data FROM events WHERE tenant_id = ? ORDER BY seq DESC LIMIT 500) ORDER BY seq").all(tenantId);
-    return (rows as unknown as EventRow[]).map(toEvent);
+  list(tenantId: string, afterId?: string): Promise<MyMarkEvent[]> {
+    return this.store.eventList(tenantId, afterId);
   }
 
   /** Delivery counts by status (operations and tests). */
-  stats(): Record<"pending" | "delivered" | "dead", number> {
-    const out = { pending: 0, delivered: 0, dead: 0 };
-    for (const r of this.db.prepare("SELECT status, COUNT(*) AS n FROM outbox GROUP BY status").all() as { status: keyof typeof out; n: number }[]) out[r.status] = r.n;
-    return out;
+  stats(): Promise<Record<"pending" | "delivered" | "dead", number>> {
+    return this.store.outboxStats();
   }
 
-  /** Wait for in-flight deliveries (used by tests and graceful shutdown). */
+  /** Operator action after a long outage: retry every pending delivery now instead of waiting for its backoff. */
+  async retryPendingNow(): Promise<number> {
+    const n = await this.store.retryPendingNow(Date.now());
+    this.poll();
+    return n;
+  }
+
+  /** Wait for in-flight work (used by tests and graceful shutdown). */
   async drain(): Promise<void> {
     while (this.pending.size) await Promise.allSettled([...this.pending]);
   }
 
-  /** Stop retrying, wait for in-flight attempts and close the file. Pending rows stay for the next start. */
+  /** Stop retrying and wait for in-flight attempts. Pending rows stay in the store for the next start or another copy. */
   async close(): Promise<void> {
     if (this.closed) return;
     this.closed = true;
     clearInterval(this.timer);
     await this.drain();
-    this.db.close();
+  }
+
+  private track(p: Promise<void>) {
+    this.pending.add(p);
+    p.finally(() => this.pending.delete(p));
   }
 
   private poll(): void {
     if (this.closed) return;
+    if (this.polling) {
+      this.pollAgain = true;
+      return;
+    }
+    this.polling = true;
+    this.track(
+      this.pollOnce()
+        .catch(() => {}) // store briefly unavailable: the next tick retries
+        .finally(() => {
+          this.polling = false;
+          if (this.pollAgain) {
+            this.pollAgain = false;
+            this.poll();
+          }
+        }),
+    );
+  }
+
+  private async pollOnce(): Promise<void> {
     const now = Date.now();
-    const due = this.db
-      .prepare("SELECT o.rowid AS rid, o.subscriber_url AS url, o.attempts AS attempts, e.id, e.tenant_id, e.type, e.occurred_at, e.data FROM outbox o JOIN events e ON e.id = o.event_id WHERE o.status = 'pending' AND o.next_attempt_ms <= ? ORDER BY o.rowid LIMIT 100")
-      .all(now) as unknown as (EventRow & { rid: number; url: string; attempts: number })[];
-    for (const r of due) {
-      if (this.inFlight.has(r.rid)) continue;
-      const sub = this.subscribers.find((s) => s.url === r.url);
-      if (!sub) continue; // subscriber removed from config: leave the row as it is
-      this.inFlight.add(r.rid);
-      const p = this.attempt(r.rid, r.attempts, toEvent(r), sub).finally(() => this.inFlight.delete(r.rid));
-      this.pending.add(p);
-      p.finally(() => this.pending.delete(p));
+    const due = await this.store.outboxClaim(this.opts.instanceId, now, LEASE_MS, this.subscribers.map((s) => s.url), 100);
+    for (const d of due) {
+      const sub = this.subscribers.find((s) => s.url === d.url) as Subscriber;
+      this.track(this.attempt(d, sub).catch(() => {}));
     }
-    if (now - this.lastPrune > 3600_000) this.prune(now);
-  }
-
-  private prune(now: number): void {
-    this.lastPrune = now;
-    const cutoff = now - this.opts.retentionDays * 86400_000;
-    this.db.exec("BEGIN IMMEDIATE");
-    try {
-      const old = "SELECT id FROM events WHERE created_ms < ? AND NOT EXISTS (SELECT 1 FROM outbox o WHERE o.event_id = events.id AND o.status = 'pending')";
-      this.db.prepare(`DELETE FROM outbox WHERE event_id IN (${old})`).run(cutoff);
-      this.db.prepare(`DELETE FROM events WHERE id IN (${old})`).run(cutoff);
-      this.db.exec("COMMIT");
-    } catch (e) {
-      this.db.exec("ROLLBACK");
-      throw e;
+    if (now - this.lastPrune > 3600_000) {
+      this.lastPrune = now;
+      await this.store.prune(now - this.opts.retentionDays * 86400_000, now - 86400_000, now);
     }
   }
 
-  private async attempt(rid: number, prevAttempts: number, ev: MyMarkEvent, sub: Subscriber): Promise<void> {
+  private async attempt(d: DueDelivery, sub: Subscriber): Promise<void> {
+    const ev = d.event;
     const body = JSON.stringify(ev);
     const ts = Math.floor(Date.now() / 1000);
-    const attempts = prevAttempts + 1;
+    const attempts = d.attempts + 1;
     let status = 0;
     let detail: string;
     try {
@@ -247,16 +202,16 @@ export class EventHub {
     const now = Date.now();
     const ok = status >= 200 && status < 300;
     const rejected = status >= 400 && status < 500 && status !== 429; // subscriber refused it; retrying will not help
-    const upd = this.db.prepare("UPDATE outbox SET status = ?, attempts = ?, next_attempt_ms = ?, last_error = ?, updated_ms = ? WHERE rowid = ?");
+    const me = this.opts.instanceId;
     if (ok) {
-      upd.run("delivered", attempts, now, null, now, rid);
+      await this.store.outboxFinish(d.rid, me, "delivered", attempts, now, null, now);
       this.onDelivery(ev, sub.url, true, `${detail} (attempt ${attempts})`);
     } else if (rejected || attempts >= this.opts.maxAttempts) {
-      upd.run("dead", attempts, now, detail, now, rid);
+      await this.store.outboxFinish(d.rid, me, "dead", attempts, now, detail, now);
       this.onDelivery(ev, sub.url, false, `${detail} (attempt ${attempts}, gave up${rejected ? ": rejected by subscriber" : ""})`);
     } else {
       const delay = Math.min(this.opts.retryBaseMs * 2 ** (attempts - 1), this.opts.maxBackoffMs);
-      upd.run("pending", attempts, now + delay, detail, now, rid);
+      await this.store.outboxFinish(d.rid, me, "pending", attempts, now + delay, detail, now);
       this.onDelivery(ev, sub.url, false, `${detail} (attempt ${attempts}, retry in ${delay} ms)`);
     }
   }

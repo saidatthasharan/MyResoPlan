@@ -9,7 +9,8 @@ import { randomBytes, createHmac, timingSafeEqual } from "node:crypto";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import type { AddressInfo } from "node:net";
-import { ConfigSchema } from "../../src/config.ts";
+import { ConfigSchema, type AdapterConfig } from "../../src/config.ts";
+import { freshPgUrl } from "../helpers/stores.ts";
 import { createAdapter, type AdapterApp } from "../../src/server.ts";
 import { signServiceToken } from "../../src/auth.ts";
 
@@ -31,7 +32,7 @@ export interface Received {
 
 export interface Harness {
   app: AdapterApp;
-  outboxPath: string;
+  storeKind: "sqlite" | "postgres";
   /** HTTP status the test subscriber answers with (204 normally; set 503 to simulate MyCuRe being down). */
   subscriberStatus: number;
   /** Stop the adapter and start a new instance on the same config, audit log and outbox file. */
@@ -44,7 +45,31 @@ export interface Harness {
   stop(): Promise<void>;
 }
 
-export async function startHarness(): Promise<Harness> {
+/** Which store the live suite runs on: ADAPTER_TEST_STORE=sqlite (default) or postgres. */
+export const TEST_STORE = (process.env.ADAPTER_TEST_STORE ?? "sqlite") as "sqlite" | "postgres";
+
+/**
+ * Store config for a fresh, empty location. For Postgres the URL (with password) is handed over through an env
+ * secret ref, exactly as production would use `env:` or `file:` refs; it is never written to a config file.
+ */
+export async function testStoreConfig(kind: "sqlite" | "postgres", dir: string): Promise<AdapterConfig["store"]> {
+  if (kind === "sqlite") return { kind: "sqlite", path: path.join(dir, "state.sqlite") };
+  const envName = "MYMARK_IT_PG_URL_" + randomBytes(4).toString("hex").toUpperCase();
+  process.env[envName] = await freshPgUrl();
+  return { kind: "postgres", urlRef: `env:${envName}`, poolMax: 5 };
+}
+
+/** Live ERPNext tenant config (via nginx TLS on 127.0.0.1). */
+export const tenantConfig = (t: "a" | "b") => ({
+  baseUrl: `https://tenant-${t}.localhost`,
+  connectAddress: "127.0.0.1",
+  caFile: "/etc/mymark-poc/myresoplan-poc.crt",
+  company: t === "a" ? "Tenant A Manufacturing Ltd" : "Tenant B Retail Ltd",
+  credentialsRef: `file:tenant-${t}-erp-api.json`,
+  webhookSecretRef: `file:tenant-${t}-webhook-secret`,
+});
+
+export async function startHarness(opts: { store?: "sqlite" | "postgres" } = {}): Promise<Harness> {
   const keys = {
     mycure: ensureKey("client-mycure.key"),
     probe: ensureKey("client-test-probe.key"),
@@ -73,19 +98,12 @@ export async function startHarness(): Promise<Harness> {
 
   const dir = mkdtempSync(path.join(tmpdir(), "adapter-it-"));
   const auditPath = path.join(dir, "audit.jsonl");
-  const tenant = (t: "a" | "b") => ({
-    baseUrl: `https://tenant-${t}.localhost`,
-    connectAddress: "127.0.0.1",
-    caFile: "/etc/mymark-poc/myresoplan-poc.crt",
-    company: t === "a" ? "Tenant A Manufacturing Ltd" : "Tenant B Retail Ltd",
-    credentialsRef: `file:tenant-${t}-erp-api.json`,
-    webhookSecretRef: `file:tenant-${t}-webhook-secret`,
-  });
+  const tenant = tenantConfig;
   const cfg = ConfigSchema.parse({
     listen: { host: "127.0.0.1", port: PORT },
     secretsDir: SECRETS,
     auditLogPath: auditPath,
-    outboxPath: path.join(dir, "outbox.sqlite"),
+    store: await testStoreConfig(opts.store ?? TEST_STORE, dir),
     outbox: { pollMs: 200, retryBaseMs: 200, maxBackoffMs: 1000, maxAttempts: 50 },
     rateLimit: { capacity: 40, refillPerSec: 1 },
     tenants: {
@@ -104,7 +122,7 @@ export async function startHarness(): Promise<Harness> {
     },
     subscribers: [{ url: `http://127.0.0.1:${subPort}/events`, secretRef: "file:subscriber-test.key", tenants: ["tenant-a"] }],
   });
-  let app = createAdapter(cfg);
+  let app = await createAdapter(cfg);
   await new Promise<void>((r) => app.server.listen(PORT, "127.0.0.1", r));
   const base = `http://127.0.0.1:${PORT}`;
   const secretFor: Record<string, string> = { mycure: keys.mycure, "test-probe": keys.probe, "test-readonly-a": keys.readonlyA, "test-rotation": keys.rotNew, "test-rotation:old": keys.rotOld, "test-rotation:retired": keys.rotRetired };
@@ -113,7 +131,7 @@ export async function startHarness(): Promise<Harness> {
     get app() {
       return app;
     },
-    outboxPath: cfg.outboxPath,
+    storeKind: cfg.store.kind,
     get subscriberStatus() {
       return state.subscriberStatus;
     },
@@ -122,7 +140,7 @@ export async function startHarness(): Promise<Harness> {
     },
     async restart() {
       await app.close();
-      app = createAdapter(cfg);
+      app = await createAdapter(cfg);
       await new Promise<void>((r) => app.server.listen(PORT, "127.0.0.1", r));
     },
     base,

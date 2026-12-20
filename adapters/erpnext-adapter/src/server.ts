@@ -6,7 +6,8 @@ import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { AdapterError, errorBody } from "./errors.ts";
 import { AuthError, verifyServiceToken, type VerifiedToken } from "./auth.ts";
-import { RateLimiter } from "./ratelimit.ts";
+import { hostname } from "node:os";
+import { openStore, type AdapterStore } from "./store.ts";
 import { AuditLog } from "./audit.ts";
 import { ErpClient } from "./erp.ts";
 import { Domain, ListQuery, CustomerCreate, SalesOrderCreate, ErpName, IdempotencyKey } from "./domain.ts";
@@ -80,13 +81,21 @@ function parse<T extends z.ZodType>(schema: T, value: unknown, what: string): z.
 export interface AdapterApp {
   server: http.Server;
   events: EventHub;
+  reports: ReportRunner;
+  store: AdapterStore;
+  instanceId: string;
   close(): Promise<void>;
 }
 
-export function createAdapter(cfg: AdapterConfig): AdapterApp {
+export async function createAdapter(cfg: AdapterConfig): Promise<AdapterApp> {
   const audit = new AuditLog(cfg.auditLogPath);
-  const limiter = new RateLimiter(cfg.rateLimit.capacity, cfg.rateLimit.refillPerSec);
-  const reports = new ReportRunner();
+  const instanceId = cfg.instanceId ?? `${hostname()}-${process.pid}`;
+  const store = await openStore(
+    cfg.store.kind === "sqlite"
+      ? { kind: "sqlite", path: cfg.store.path }
+      : { kind: "postgres", url: resolveSecret(cfg.secretsDir, cfg.store.urlRef), caFile: cfg.store.caFile, poolMax: cfg.store.poolMax, applicationName: `mymark-erp-adapter ${instanceId}`.slice(0, 63) },
+  );
+  const reports = new ReportRunner(store);
 
   // Secrets are resolved once at start-up from the secrets directory; values live only in memory.
   const clientKeys = new Map(Object.entries(cfg.clients).map(([id, c]) => [id, { secrets: c.secretRefs.map((r) => resolveSecret(cfg.secretsDir, r)), scopes: c.scopes, tenants: c.tenants }]));
@@ -97,10 +106,11 @@ export function createAdapter(cfg: AdapterConfig): AdapterApp {
     webhookSecrets.set(id, resolveSecret(cfg.secretsDir, t.webhookSecretRef));
   }
   const events = new EventHub(
+    store,
     cfg.subscribers.map((s) => ({ url: s.url, tenants: s.tenants, secret: resolveSecret(cfg.secretsDir, s.secretRef) })),
     (ev, sub, ok, detail) =>
       audit.write({ requestId: ev.id, tenantId: ev.tenantId, action: "event.deliver", target: `${ev.type} -> ${new URL(sub).host}`, outcome: ok ? "ok" : "error", status: ok ? 200 : 502, detail }),
-    { path: cfg.outboxPath, ...cfg.outbox },
+    { ...cfg.outbox, instanceId },
   );
 
   // Tenant resolution: the ONLY input is the verified token's tenant_id.
@@ -167,7 +177,7 @@ export function createAdapter(cfg: AdapterConfig): AdapterApp {
     }),
     route("GET", "/erp/v1/events", "event.list", "events:read", async (c) => {
       const after = c.url.searchParams.get("after") ?? undefined;
-      return { data: events.list(c.auth!.tenantId, after) };
+      return { data: await events.list(c.auth!.tenantId, after) };
     }),
     route("POST", "/erp/v1/webhooks/:tenant", "webhook.receive", undefined, async (c) => {
       const tenant = c.params.tenant ?? "";
@@ -184,7 +194,7 @@ export function createAdapter(cfg: AdapterConfig): AdapterApp {
       }
       const ev = parse(InboundEventSchema, json, "webhook payload");
       c.target = `${ev.doctype}/${ev.name}`;
-      const accepted = events.accept(tenant, raw, ev);
+      const accepted = await events.accept(tenant, raw, ev);
       c.status = accepted ? 202 : 200;
       return { accepted: Boolean(accepted), duplicate: !accepted, eventId: accepted?.id };
     }),
@@ -216,7 +226,7 @@ export function createAdapter(cfg: AdapterConfig): AdapterApp {
           throw e;
         }
         if (!ctx.auth.scopes.has(r.scope)) throw new AdapterError(403, "INSUFFICIENT_SCOPE", `This endpoint needs scope ${r.scope}`);
-        const rl = limiter.take(`${ctx.auth.tenantId}:${ctx.auth.clientId}`);
+        const rl = await store.rateTake(`${ctx.auth.tenantId}:${ctx.auth.clientId}`, cfg.rateLimit.capacity, cfg.rateLimit.refillPerSec);
         res.setHeader("RateLimit-Remaining", String(rl.remaining));
         if (!rl.allowed) throw new AdapterError(429, "RATE_LIMITED", "Too many requests", { retryAfterSec: rl.retryAfterSec });
       }
@@ -272,9 +282,14 @@ export function createAdapter(cfg: AdapterConfig): AdapterApp {
   return {
     server,
     events,
+    reports,
+    store,
+    instanceId,
     async close() {
       await new Promise<void>((r) => server.close(() => r()));
+      await reports.drain();
       await events.close();
+      await store.close();
       for (const e of erps.values()) e.close();
     },
   };

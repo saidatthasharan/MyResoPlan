@@ -8,9 +8,9 @@ if (!file) {
   process.exit(2);
 }
 const cfg = loadConfig(file);
-const app = createAdapter(cfg);
+const app = await createAdapter(cfg);
 app.server.listen(cfg.listen.port, cfg.listen.host, () => {
-  console.log(`MyMark ERPNext adapter listening on ${cfg.listen.host}:${cfg.listen.port} for tenants: ${Object.keys(cfg.tenants).join(", ")}`);
+  console.log(`MyMark ERPNext adapter ${app.instanceId} (${app.store.kind} store) listening on ${cfg.listen.host}:${cfg.listen.port} for tenants: ${Object.keys(cfg.tenants).join(", ")}`);
 });
 const stop = () => app.close().then(() => process.exit(0));
 process.on("SIGTERM", stop);

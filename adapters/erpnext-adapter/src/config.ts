@@ -48,8 +48,23 @@ export const ConfigSchema = z.strictObject({
   maxTokenTtlSec: z.number().int().min(30).max(3600).default(300),
   secretsDir: z.string().min(1),
   auditLogPath: z.string().min(1),
-  /** Durable event store and delivery outbox (SQLite). Must survive restarts; one adapter process per file. */
-  outboxPath: z.string().min(1),
+  /**
+   * Shared state (G1): report runs, events, outbox, dedupe and, for postgres, rate limits.
+   * sqlite: one adapter copy per file. postgres: any number of copies; the database belongs to the adapter alone.
+   */
+  store: z.discriminatedUnion("kind", [
+    z.strictObject({ kind: z.literal("sqlite"), path: z.string().min(1) }),
+    z.strictObject({
+      kind: z.literal("postgres"),
+      /** Secret ref to a postgres:// URL that includes the password. */
+      urlRef: ref,
+      /** CA certificate for TLS to the database; when set, the server certificate is verified. */
+      caFile: z.string().min(1).optional(),
+      poolMax: z.number().int().min(1).max(100).default(10),
+    }),
+  ]),
+  /** Names this copy in outbox leases and logs. Default: hostname-pid. */
+  instanceId: z.string().regex(/^[A-Za-z0-9._:-]{1,100}$/).optional(),
   outbox: z
     .strictObject({
       pollMs: z.number().int().min(50).max(60000).default(1000),

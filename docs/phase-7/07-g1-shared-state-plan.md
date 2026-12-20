@@ -1,6 +1,6 @@
 # G1: shared state for the ERP adapter (plan only, not built)
 
-Status: **plan, awaiting approval** (2026-12-20). Nothing in this document has been implemented.
+Status: **approved in full and implemented 2026-12-20** (options G1-D1, G1-D2 and G1-D3 = all of G1-1 to G1-4). Results: §7. The text below is the plan as approved.
 
 ## 1. The problem in one paragraph
 
@@ -59,3 +59,16 @@ Testing discipline: the ERPNext regression suites are not rerun, because nothing
 | G1-D1 | Approve option A: Postgres as the multi-copy store, SQLite kept as the default | Yes |
 | G1-D2 | Approve the new dependency `pg` (MIT licence) | Yes |
 | G1-D3 | Scope now: all of G1-1 to G1-4, or **only G1-1** (report runs survive restarts, no new dependency) and leave Postgres until production hosting is chosen | G1-1 now, so the visible restart problem is fixed. G1-2 to G1-4 once a hosting target exists, unless high availability is needed sooner. |
+
+## 7. Results (2026-12-20)
+
+| Checkpoint | Done | Result |
+|---|---|---|
+| G1-1 | Store interface (`src/store.ts`); report runs, events, outbox and rate limits moved behind it; report runs kept in the SQLite file | All earlier tests pass. A G6 outbox file upgrades in place (S7). |
+| G1-2 | Postgres backend (`src/store-postgres.ts`, `pg` 8.23.1, MIT); versioned schema with an advisory lock; leased outbox (`FOR UPDATE SKIP LOCKED`); atomic shared rate limit; optional TLS with CA verification | Unit 45/45: every store, outbox and report test runs on both SQLite and Postgres, none skipped. |
+| G1-3 | Two-copy live tests M1–M6 (copies on 8791 and 8792, one database, live ERPNext) | 6/6. Live suite T01–T18 18/18 on SQLite and 18/18 on Postgres. CRM 109/109 against a Postgres-backed adapter. A second adapter process delivered the first process's queued ERPNext events. |
+| G1-4 | README, config examples, gap tables, evidence | `poc/evidence/phase-7/g1-shared-state-test-runs.txt` |
+
+Local set-up used for the tests (POC only): a separate PostgreSQL 16 server on 127.0.0.1:55433 with password login. It has databases `mymark_adapter` and `mymark_adapter_test`, owned by role `mymark_adapter`, and `PUBLIC` access removed from their schemas. Passwords are only in `/root/.mymark-poc/` (mode 600).
+
+Limits that remain: no load balancer (requests went straight to each copy); one audit file per copy (G8); a copy that crashes holds its leased deliveries for up to 60 s; the pull feed can skip an event under concurrent writes (documented in the README).

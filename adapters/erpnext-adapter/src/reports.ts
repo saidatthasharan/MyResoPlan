@@ -10,6 +10,7 @@
 
 import { randomBytes } from "node:crypto";
 import { z } from "zod";
+import type { AdapterStore } from "./store.ts";
 import { AdapterError } from "./errors.ts";
 import type { ErpClient } from "./erp.ts";
 
@@ -78,8 +79,24 @@ function normalize(def: ReportDef, message: unknown): ReportRun["result"] {
   return { columns: Object.values(def.columns), rows, truncated: (m.result?.length ?? 0) > rows.length };
 }
 
+/** A synchronous ERPNext report still "running" after this long lost its adapter copy (crash or restart). */
+const DEFAULT_STALE_MS = 10 * 60_000;
+
+/**
+ * Report runs live in the shared store (gap G1), so a run started on one adapter copy can be polled on another
+ * and survives a restart. Prepared reports are tracked by ERPNext itself, so any copy can follow them.
+ * Synchronous reports run in the background of the copy that started them; that copy writes the result to the
+ * store. If that copy dies, the run is marked failed (RUN_INTERRUPTED) once it is stale, instead of hanging.
+ */
 export class ReportRunner {
-  private readonly runs = new Map<string, ReportRun>();
+  private readonly store: AdapterStore;
+  private readonly staleMs: number;
+  private readonly background = new Set<Promise<void>>();
+
+  constructor(store: AdapterStore, opts: { staleMs?: number } = {}) {
+    this.store = store;
+    this.staleMs = opts.staleMs ?? DEFAULT_STALE_MS;
+  }
 
   async start(erp: ErpClient, tenantId: string, clientId: string, company: string, report: string, rawFilters: unknown): Promise<ReportRun> {
     const def = REPORTS[report];
@@ -103,28 +120,36 @@ export class ReportRunner {
       })) as { name?: string };
       if (!res?.name) throw new AdapterError(502, "UPSTREAM_ERROR", "The ERP did not queue the report");
       run.erpPreparedReport = res.name;
+      await this.store.runPut(run, Date.now());
     } else {
       run.status = "running";
-      erp
+      await this.store.runPut(run, Date.now()); // stored before the work starts, so every copy can see it
+      const job = erp
         .call("frappe.desk.query_report.run", { report_name: def.erpName, filters: run.erpFilters, ignore_prepared_report: true })
-        .then((msg) => {
-          run.result = normalize(def, msg);
-          run.status = "completed";
-        })
-        .catch((e: unknown) => {
-          run.status = "failed";
-          run.error = e instanceof AdapterError ? e.code : "UPSTREAM_ERROR";
-        });
+        .then(
+          (msg) => ({ ...run, status: "completed" as const, result: normalize(def, msg) }),
+          (e: unknown) => ({ ...run, status: "failed" as const, error: e instanceof AdapterError ? e.code : "UPSTREAM_ERROR" }),
+        )
+        .then((done) => this.store.runPut(done, Date.now()))
+        .catch(() => {}); // store unavailable: the run goes stale and is reported as interrupted
+      this.background.add(job);
+      job.finally(() => this.background.delete(job));
     }
-    this.runs.set(run.runId, run);
     return run;
   }
 
   /** A run is visible only to the tenant that started it; anything else is "not found" (no existence oracle). */
   async poll(erp: ErpClient, tenantId: string, runId: string): Promise<ReportRun> {
-    const run = /^[0-9a-f]{32}$/.test(runId) ? this.runs.get(runId) : undefined;
-    if (!run || run.tenantId !== tenantId) throw new AdapterError(404, "NOT_FOUND", "Report run not found");
+    const got = /^[0-9a-f]{32}$/.test(runId) ? await this.store.runGet(runId) : undefined;
+    if (!got || got.run.tenantId !== tenantId) throw new AdapterError(404, "NOT_FOUND", "Report run not found");
+    const run = got.run;
+    if (!run.erpPreparedReport && run.status === "running" && Date.now() - got.updatedMs > this.staleMs) {
+      const failed: ReportRun = { ...run, status: "failed", error: "RUN_INTERRUPTED" };
+      await this.store.runPut(failed, Date.now());
+      return failed;
+    }
     if (run.erpPreparedReport && (run.status === "queued" || run.status === "running")) {
+      const before = run.status;
       const doc = await erp.getDoc("Prepared Report", run.erpPreparedReport);
       const st = String(doc.status);
       if (st === "Queued") run.status = "queued";
@@ -141,8 +166,14 @@ export class ReportRunner {
         run.result = normalize(def, msg);
         run.status = "completed";
       }
+      if (run.status !== before) await this.store.runPut(run, Date.now());
     }
     return run;
+  }
+
+  /** Wait for background report work (graceful shutdown and tests). */
+  async drain(): Promise<void> {
+    while (this.background.size) await Promise.allSettled([...this.background]);
   }
 }
 

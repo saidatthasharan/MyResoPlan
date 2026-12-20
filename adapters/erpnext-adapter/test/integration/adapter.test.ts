@@ -17,6 +17,7 @@ const created: { customerA?: string; soA?: string; runA?: string; keyA: string }
 
 before(async () => {
   h = await startHarness();
+  console.log(`# live suite store: ${h.storeKind}`);
 });
 after(async () => {
   await h?.stop();
@@ -307,7 +308,7 @@ test("T18 durable outbox: event accepted while the subscriber is down survives a
   const beforeRestart = attemptsFor();
 
   await h.restart(); // in-memory state is gone; only the outbox file remains
-  assert.equal(h.app.events.stats().pending >= 1, true, "the pending delivery is in the file after restart");
+  assert.equal((await h.app.events.stats()).pending >= 1, true, "the pending delivery is in the file after restart");
   assert.equal((await h.call("POST", "/erp/v1/webhooks/tenant-a", { raw: body, headers: { "X-Frappe-Webhook-Signature": sig } })).json.duplicate, true, "dedupe survives restart");
   h.subscriberStatus = 204; // receiver back
 
@@ -319,7 +320,7 @@ test("T18 durable outbox: event accepted while the subscriber is down survives a
   assert.ok(attemptsFor() > beforeRestart);
   const last = h.received.filter((x) => JSON.parse(x.body).id === id).at(-1)!;
   assert.equal(last.validSignature, true);
-  assert.equal(h.app.events.stats().pending, 0, "nothing left pending");
+  assert.equal((await h.app.events.stats()).pending, 0, "nothing left pending");
   const feed = await h.call("GET", "/erp/v1/events", { token: A() });
   assert.ok(feed.json.data.some((e: any) => e.id === id), "pull API still lists the event after restart");
   assert.equal(verifyAuditChain(h.auditPath).ok, true, "audit chain intact across the restart");

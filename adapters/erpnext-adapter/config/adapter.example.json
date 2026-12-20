@@ -4,7 +4,7 @@
   "maxTokenTtlSec": 300,
   "secretsDir": "/root/.mymark-poc/adapter",
   "auditLogPath": "/var/log/mymark-adapter/audit.jsonl",
-  "outboxPath": "/var/lib/mymark-adapter/outbox.sqlite",
+  "store": { "kind": "sqlite", "path": "/var/lib/mymark-adapter/state.sqlite" },
   "outbox": { "pollMs": 1000, "retryBaseMs": 1000, "maxBackoffMs": 300000, "maxAttempts": 12, "retentionDays": 7 },
   "rateLimit": { "capacity": 60, "refillPerSec": 1 },
   "tenants": {

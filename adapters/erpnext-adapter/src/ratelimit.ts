@@ -1,6 +1,6 @@
 // Token-bucket rate limiter keyed by tenant + client.
-// In-memory: correct for one adapter instance. Several instances need a shared store (e.g. Redis);
-// this is recorded as a production gap in docs/phase-7/03-adapter-design.md.
+// In-memory: exact for one adapter copy, and used by the SQLite store. With the Postgres store the bucket is
+// kept in the database instead (store-postgres.ts), so all copies share one limit (gap G1).
 
 export class RateLimiter {
   private readonly buckets = new Map<string, { tokens: number; last: number }>();

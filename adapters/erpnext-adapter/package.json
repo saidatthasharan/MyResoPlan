@@ -5,7 +5,9 @@
   "description": "MyMark proprietary service that exposes MyResoPlan (ERPNext) data to other MyMark products over a versioned API. Talks to ERPNext only through its REST API; contains no ERPNext code.",
   "license": "UNLICENSED",
   "type": "module",
-  "engines": { "node": ">=22.18" },
+  "engines": {
+    "node": ">=22.18"
+  },
   "scripts": {
     "start": "node src/main.ts",
     "typecheck": "tsc --noEmit -p .",
@@ -14,10 +16,12 @@
     "test": "npm run typecheck && npm run test:unit"
   },
   "dependencies": {
+    "pg": "8.23.1",
     "zod": "4.6.7"
   },
   "devDependencies": {
     "@types/node": "22.20.8",
+    "@types/pg": "8.23.1",
     "typescript": "5.9.3"
   }
 }

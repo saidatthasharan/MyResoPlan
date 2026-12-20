@@ -1,0 +1,201 @@
+// PostgreSQL backend for shared adapter state (gap G1). See store.ts for the contract.
+// The database and its user belong to the adapter alone. The connection URL (with password) is a secret ref.
+
+import pg from "pg";
+import type { MyMarkEvent } from "./webhooks.ts";
+import type { ReportRun } from "./reports.ts";
+import { readCa, rowToEvent, type AdapterStore, type DueDelivery, type OutboxStatus, type RateResult } from "./store.ts";
+
+const SCHEMA_LOCK = 727274001; // pg_advisory_xact_lock key: copies starting together migrate one at a time
+
+const MIGRATIONS: string[] = [
+  // 1: events, outbox with leases, report runs, rate-limit buckets
+  `
+  CREATE TABLE events (
+    seq BIGSERIAL PRIMARY KEY,
+    id TEXT NOT NULL UNIQUE,
+    tenant_id TEXT NOT NULL,
+    type TEXT NOT NULL,
+    occurred_at TEXT NOT NULL,
+    data TEXT NOT NULL,
+    fingerprint TEXT NOT NULL UNIQUE,
+    created_ms BIGINT NOT NULL
+  );
+  CREATE INDEX events_tenant ON events (tenant_id, seq);
+  CREATE TABLE outbox (
+    rid BIGSERIAL PRIMARY KEY,
+    event_id TEXT NOT NULL REFERENCES events(id) ON DELETE CASCADE,
+    subscriber_url TEXT NOT NULL,
+    status TEXT NOT NULL CHECK (status IN ('pending', 'delivered', 'dead')),
+    attempts INTEGER NOT NULL DEFAULT 0,
+    next_attempt_ms BIGINT NOT NULL,
+    last_error TEXT,
+    updated_ms BIGINT NOT NULL,
+    lease_owner TEXT,
+    lease_until_ms BIGINT,
+    UNIQUE (event_id, subscriber_url)
+  );
+  CREATE INDEX outbox_due ON outbox (status, next_attempt_ms);
+  CREATE TABLE report_runs (
+    run_id TEXT PRIMARY KEY,
+    tenant_id TEXT NOT NULL,
+    data TEXT NOT NULL,
+    created_ms BIGINT NOT NULL,
+    updated_ms BIGINT NOT NULL
+  );
+  CREATE TABLE rate_buckets (
+    key TEXT PRIMARY KEY,
+    tokens DOUBLE PRECISION NOT NULL,
+    last_ms BIGINT NOT NULL,
+    granted BOOLEAN NOT NULL
+  );
+  `,
+];
+
+export class PostgresStore implements AdapterStore {
+  readonly kind = "postgres" as const;
+  private readonly pool: pg.Pool;
+
+  constructor(cfg: { url: string; caFile?: string; poolMax: number; applicationName?: string }) {
+    const ca = readCa(cfg.caFile);
+    this.pool = new pg.Pool({
+      connectionString: cfg.url,
+      max: cfg.poolMax,
+      application_name: cfg.applicationName ?? "mymark-erp-adapter",
+      ...(ca ? { ssl: { ca, rejectUnauthorized: true } } : {}),
+      connectionTimeoutMillis: 10000,
+      statement_timeout: 15000,
+    });
+    // An idle client losing its connection must not crash the process; the pool replaces it.
+    this.pool.on("error", () => {});
+  }
+
+  private async tx<T>(fn: (c: pg.PoolClient) => Promise<T>): Promise<T> {
+    const c = await this.pool.connect();
+    try {
+      await c.query("BEGIN");
+      const out = await fn(c);
+      await c.query("COMMIT");
+      return out;
+    } catch (e) {
+      await c.query("ROLLBACK").catch(() => {});
+      throw e;
+    } finally {
+      c.release();
+    }
+  }
+
+  async init(): Promise<void> {
+    await this.tx(async (c) => {
+      await c.query("SELECT pg_advisory_xact_lock($1)", [SCHEMA_LOCK]);
+      await c.query("CREATE TABLE IF NOT EXISTS adapter_schema (version INTEGER NOT NULL)");
+      const r = await c.query<{ version: number }>("SELECT version FROM adapter_schema");
+      let version = r.rows[0]?.version ?? 0;
+      if (!r.rows.length) await c.query("INSERT INTO adapter_schema (version) VALUES (0)");
+      for (; version < MIGRATIONS.length; version++) await c.query(MIGRATIONS[version] as string);
+      await c.query("UPDATE adapter_schema SET version = $1", [version]);
+    });
+  }
+
+  async close(): Promise<void> {
+    await this.pool.end();
+  }
+
+  async rateTake(key: string, capacity: number, refillPerSec: number): Promise<RateResult> {
+    // One atomic statement; the row lock serialises copies hitting the same bucket. SET expressions see the old row.
+    const now = Date.now();
+    const refilled = "LEAST($2::float8, b.tokens + GREATEST(0, $4::bigint - b.last_ms) / 1000.0 * $3::float8)";
+    const r = await this.pool.query<{ tokens: number; granted: boolean }>(
+      `INSERT INTO rate_buckets AS b (key, tokens, last_ms, granted) VALUES ($1, $2::float8 - 1, $4, true)
+       ON CONFLICT (key) DO UPDATE SET
+         tokens = CASE WHEN ${refilled} >= 1 THEN ${refilled} - 1 ELSE ${refilled} END,
+         granted = ${refilled} >= 1,
+         last_ms = GREATEST(b.last_ms, $4::bigint)
+       RETURNING tokens, granted`,
+      [key, capacity, refillPerSec, now],
+    );
+    const row = r.rows[0] as { tokens: number; granted: boolean };
+    const tokens = Number(row.tokens);
+    return row.granted
+      ? { allowed: true, remaining: Math.floor(tokens), retryAfterSec: 0 }
+      : { allowed: false, remaining: 0, retryAfterSec: Math.max(1, Math.ceil((1 - tokens) / refillPerSec)) };
+  }
+
+  async runPut(run: ReportRun, nowMs: number): Promise<void> {
+    await this.pool.query(
+      "INSERT INTO report_runs (run_id, tenant_id, data, created_ms, updated_ms) VALUES ($1, $2, $3, $4, $4) ON CONFLICT (run_id) DO UPDATE SET data = EXCLUDED.data, updated_ms = EXCLUDED.updated_ms",
+      [run.runId, run.tenantId, JSON.stringify(run), nowMs],
+    );
+  }
+
+  async runGet(runId: string) {
+    const r = await this.pool.query<{ data: string; updated_ms: string }>("SELECT data, updated_ms FROM report_runs WHERE run_id = $1", [runId]);
+    const row = r.rows[0];
+    return row ? { run: JSON.parse(row.data) as ReportRun, updatedMs: Number(row.updated_ms) } : undefined;
+  }
+
+  async eventInsert(ev: MyMarkEvent, fingerprint: string, urls: string[], nowMs: number): Promise<boolean> {
+    return this.tx(async (c) => {
+      const ins = await c.query(
+        "INSERT INTO events (id, tenant_id, type, occurred_at, data, fingerprint, created_ms) VALUES ($1, $2, $3, $4, $5, $6, $7) ON CONFLICT (fingerprint) DO NOTHING",
+        [ev.id, ev.tenantId, ev.type, ev.occurredAt, JSON.stringify(ev.data), fingerprint, nowMs],
+      );
+      if (ins.rowCount === 0) return false;
+      for (const u of urls) await c.query("INSERT INTO outbox (event_id, subscriber_url, status, next_attempt_ms, updated_ms) VALUES ($1, $2, 'pending', $3, $3)", [ev.id, u, nowMs]);
+      return true;
+    });
+  }
+
+  async eventList(tenantId: string, afterId?: string): Promise<MyMarkEvent[]> {
+    const cols = "id, tenant_id, type, occurred_at, data";
+    if (afterId) {
+      const a = await this.pool.query<{ seq: string }>("SELECT seq FROM events WHERE id = $1 AND tenant_id = $2", [afterId, tenantId]);
+      if (a.rows[0]) return (await this.pool.query(`SELECT ${cols} FROM events WHERE tenant_id = $1 AND seq > $2 ORDER BY seq LIMIT 500`, [tenantId, a.rows[0].seq])).rows.map(rowToEvent);
+    }
+    return (await this.pool.query(`SELECT ${cols} FROM (SELECT seq, ${cols} FROM events WHERE tenant_id = $1 ORDER BY seq DESC LIMIT 500) t ORDER BY seq`, [tenantId])).rows.map(rowToEvent);
+  }
+
+  async outboxClaim(owner: string, nowMs: number, leaseMs: number, urls: string[], limit: number): Promise<DueDelivery[]> {
+    if (!urls.length) return [];
+    // SKIP LOCKED: copies polling at the same moment take disjoint rows instead of waiting on each other.
+    const r = await this.pool.query<{ rid: string; url: string; attempts: number; id: string; tenant_id: string; type: string; occurred_at: string; data: string }>(
+      `WITH c AS (
+         UPDATE outbox o SET lease_owner = $1, lease_until_ms = $2::bigint + $3::bigint
+         WHERE o.rid IN (SELECT rid FROM outbox WHERE status = 'pending' AND next_attempt_ms <= $2 AND (lease_until_ms IS NULL OR lease_until_ms < $2)
+                         AND subscriber_url = ANY($4::text[]) ORDER BY rid LIMIT $5 FOR UPDATE SKIP LOCKED)
+         RETURNING o.rid, o.subscriber_url, o.attempts, o.event_id)
+       SELECT c.rid, c.subscriber_url AS url, c.attempts, e.id, e.tenant_id, e.type, e.occurred_at, e.data
+       FROM c JOIN events e ON e.id = c.event_id ORDER BY c.rid`,
+      [owner, nowMs, leaseMs, urls, limit],
+    );
+    return r.rows.map((x) => ({ rid: Number(x.rid), url: x.url, attempts: Number(x.attempts), event: rowToEvent(x) }));
+  }
+
+  async outboxFinish(rid: number, owner: string, status: OutboxStatus, attempts: number, nextAttemptMs: number, lastError: string | null, nowMs: number): Promise<void> {
+    await this.pool.query(
+      "UPDATE outbox SET status = $1, attempts = $2, next_attempt_ms = $3, last_error = $4, updated_ms = $5, lease_owner = NULL, lease_until_ms = NULL WHERE rid = $6 AND lease_owner = $7",
+      [status, attempts, nextAttemptMs, lastError, nowMs, rid, owner],
+    );
+  }
+
+  async outboxStats() {
+    const out = { pending: 0, delivered: 0, dead: 0 };
+    for (const r of (await this.pool.query<{ status: OutboxStatus; n: string }>("SELECT status, COUNT(*) AS n FROM outbox GROUP BY status")).rows) out[r.status] = Number(r.n);
+    return out;
+  }
+
+  async retryPendingNow(nowMs: number): Promise<number> {
+    return (await this.pool.query("UPDATE outbox SET next_attempt_ms = $1 WHERE status = 'pending' AND next_attempt_ms > $1", [nowMs])).rowCount ?? 0;
+  }
+
+  async prune(eventCutoffMs: number, runCutoffMs: number, nowMs: number): Promise<void> {
+    await this.tx(async (c) => {
+      await c.query(
+        "DELETE FROM events e WHERE e.created_ms < $1 AND NOT EXISTS (SELECT 1 FROM outbox o WHERE o.event_id = e.id AND o.status = 'pending')",
+        [eventCutoffMs],
+      ); // outbox rows go with ON DELETE CASCADE
+      await c.query("DELETE FROM report_runs WHERE updated_ms < $1", [runCutoffMs]);
+      await c.query("DELETE FROM rate_buckets WHERE last_ms < $1", [nowMs - 3600_000]);
+    });
+  }
+}
