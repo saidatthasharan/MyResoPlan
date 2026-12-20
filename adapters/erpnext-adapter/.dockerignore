@@ -1,0 +1,8 @@
+# Allowlist: only what the image needs enters the build context. Tests, configs, secrets, state files and
+# local node_modules never do.
+*
+!package.json
+!package-lock.json
+!src/
+!src/**
+!scripts/outbox.ts

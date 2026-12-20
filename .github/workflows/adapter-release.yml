@@ -1,0 +1,91 @@
+# Release of the adapter image to GitHub Container Registry. Plan: docs/phase-7/09-ci-container-plan.md (§6).
+# Runs only for a tag adapter-vX.Y.Z. All CI gates run first. Publishing stays DISABLED until the owner:
+#   1. makes the repository private (open item B1),
+#   2. creates the "adapter-release" environment with required reviewers, and
+#   3. sets the repository variable ADAPTER_PUBLISH_ENABLED=true.
+name: adapter-release
+
+on:
+  push:
+    tags: ["adapter-v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  ci:
+    uses: ./.github/workflows/adapter-ci.yml
+
+  guard:
+    needs: ci
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      version: ${{ steps.tag.outputs.version }}
+    steps:
+      - name: Publishing guard (plan decision CI-D4)
+        env:
+          ENABLED: ${{ vars.ADAPTER_PUBLISH_ENABLED }}
+          PRIVATE: ${{ github.event.repository.private }}
+        run: |
+          if [ "$PRIVATE" != "true" ]; then echo "::error::Publishing refused: the repository is public (open item B1). Nothing was published."; exit 1; fi
+          if [ "$ENABLED" != "true" ]; then echo "::error::Publishing refused: ADAPTER_PUBLISH_ENABLED is not 'true'. Nothing was published."; exit 1; fi
+      - name: Tag format
+        id: tag
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          [[ "$TAG" =~ ^adapter-v([0-9]+\.[0-9]+\.[0-9]+)$ ]] || { echo "::error::Tag must be adapter-vX.Y.Z, got $TAG"; exit 1; }
+          echo "version=${BASH_REMATCH[1]}" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: The tagged commit must already be on main
+        run: |
+          git fetch --no-tags origin main
+          git merge-base --is-ancestor "$GITHUB_SHA" origin/main || { echo "::error::Tagged commit is not on main"; exit 1; }
+
+  publish:
+    needs: guard
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    environment: adapter-release # required reviewers approve each publish (owner creates this environment)
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Image name and reproducible build time
+        env:
+          OWNER: ${{ github.repository_owner }}
+        run: |
+          echo "IMAGE=ghcr.io/${OWNER,,}/myresoplan-erpnext-adapter" >> "$GITHUB_ENV"
+          echo "SOURCE_DATE_EPOCH=$(git log -1 --format=%ct)" >> "$GITHUB_ENV"
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Build and push (SBOM and provenance attached)
+        id: push
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: adapters/erpnext-adapter
+          provenance: mode=max
+          sbom: true
+          outputs: type=registry,rewrite-timestamp=true
+          tags: |
+            ${{ env.IMAGE }}:${{ needs.guard.outputs.version }}
+            ${{ env.IMAGE }}:sha-${{ github.sha }}
+          build-args: |
+            SOURCE_DATE_EPOCH=${{ env.SOURCE_DATE_EPOCH }}
+            VERSION=${{ needs.guard.outputs.version }}
+            REVISION=${{ github.sha }}
+      - name: Record the digest
+        env:
+          DIGEST: ${{ steps.push.outputs.digest }}
+        run: echo "Published ${IMAGE}@${DIGEST} (tags ${{ needs.guard.outputs.version }}, sha-${{ github.sha }})" | tee -a "$GITHUB_STEP_SUMMARY"

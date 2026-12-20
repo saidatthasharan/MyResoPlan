@@ -12,6 +12,8 @@ import type { StoreConfig } from "../../src/store.ts";
 const SECRETS = process.env.MYMARK_ADAPTER_SECRETS ?? "/root/.mymark-poc/adapter";
 const urlFile = path.join(SECRETS, "adapter-postgres-test-url");
 export const PG_URL: string | undefined = process.env.MYMARK_TEST_PG_URL ?? (existsSync(urlFile) ? readFileSync(urlFile, "utf8").trim() : undefined);
+// CI sets MYMARK_REQUIRE_PG=1: a missing test database must fail the run, never silently skip the Postgres tests.
+if (process.env.MYMARK_REQUIRE_PG === "1" && !PG_URL) throw new Error("MYMARK_REQUIRE_PG=1 but no Postgres test database is configured (MYMARK_TEST_PG_URL)");
 
 const schemas: string[] = [];
 

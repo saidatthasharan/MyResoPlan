@@ -1,0 +1,12 @@
+# Reviewed gitleaks findings, ignored by exact fingerprint (commit:file:rule:line).
+# Verdicts: docs/phase-7/01-repository-security-audit.md (P0 audit) and poc/evidence/phase-7/gitleaks-history.json.
+# 5x run logs: false positive (the text '...created via API: POC-...' is a test item code).
+# 2x unproven_garage_api_log.jsonl: verification_token is a SHA-256 hash, not usable; the file copy is redacted.
+# Any NEW finding, including in these files, still fails CI. Add entries only after a written review.
+2ad97aeddf1566108123a3d246bbd96ff47e02b3:poc/evidence/full-run-20261219-083003.log:generic-api-key:23
+2ad97aeddf1566108123a3d246bbd96ff47e02b3:poc/evidence/full-run-phase6-20261219-090056.log:generic-api-key:23
+a730acf8e7dee507e490f75a3268c3e0d9e80e68:poc/evidence/full-run-hardened-20261219-091547.log:generic-api-key:23
+d7aa3ef69faff0d435bc2e954c7710598d4b9122:poc/evidence/fit-gap/unproven_garage_api_log.jsonl:generic-api-key:15
+d7aa3ef69faff0d435bc2e954c7710598d4b9122:poc/evidence/fit-gap/unproven_garage_api_log.jsonl:generic-api-key:57
+d7aa3ef69faff0d435bc2e954c7710598d4b9122:poc/evidence/full-run-20261219-144815.log:generic-api-key:23
+d7aa3ef69faff0d435bc2e954c7710598d4b9122:poc/evidence/full-run-20261219-145400.log:generic-api-key:23

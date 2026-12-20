@@ -1,0 +1,147 @@
+# CI for the MyMark ERPNext adapter (adapters/erpnext-adapter). Plan: docs/phase-7/09-ci-container-plan.md.
+# No repository secrets are used. Every third-party action is pinned to a full commit SHA (tag in the comment).
+name: adapter-ci
+
+on:
+  pull_request:
+    paths: ["adapters/erpnext-adapter/**", ".github/workflows/adapter-*.yml", ".gitleaksignore"]
+  push:
+    branches: [main]
+    paths: ["adapters/erpnext-adapter/**", ".github/workflows/adapter-*.yml", ".gitleaksignore"]
+  workflow_call: # reused by adapter-release.yml before anything is published
+
+permissions:
+  contents: read
+
+concurrency:
+  group: adapter-ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  NODE_VERSION: "22.22.0" # same Node as the runtime image
+  POSTGRES_IMAGE: "postgres:16-bookworm@sha256:13549a9e842d6c688c77087e518976f54fa998fb961eeb642e9f86ff0af27caa"
+  GITLEAKS_VERSION: "8.30.1"
+  GITLEAKS_SHA256: "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb" # gitleaks_8.30.1_linux_x64.tar.gz
+  TRIVY_VERSION: "v0.77.0"
+
+defaults:
+  run:
+    shell: bash
+    working-directory: adapters/erpnext-adapter
+
+jobs:
+  typecheck-and-unit-sqlite:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: adapters/erpnext-adapter/package-lock.json
+      - run: npm ci --ignore-scripts
+      - run: npm run typecheck
+      - name: Unit tests on SQLite (the Postgres variants skip here and run in unit-postgres)
+        run: |
+          mkdir -p "$RUNNER_TEMP/no-secrets"
+          MYMARK_ADAPTER_SECRETS="$RUNNER_TEMP/no-secrets" npm run test:unit
+
+  unit-postgres:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: adapters/erpnext-adapter/package-lock.json
+      - run: npm ci --ignore-scripts
+      - name: Start a throw-away Postgres 16 (random password, never printed, bound to 127.0.0.1)
+        run: |
+          pw="$(openssl rand -hex 24)"
+          echo "::add-mask::$pw"
+          docker run -d --name pg -e POSTGRES_USER=adapter_ci -e POSTGRES_PASSWORD="$pw" -e POSTGRES_DB=adapter_test -p 127.0.0.1:5432:5432 "$POSTGRES_IMAGE" >/dev/null
+          for _ in $(seq 1 30); do docker exec pg pg_isready -U adapter_ci -d adapter_test >/dev/null 2>&1 && break; sleep 1; done
+          docker exec pg pg_isready -U adapter_ci -d adapter_test
+          echo "MYMARK_TEST_PG_URL=postgres://adapter_ci:${pw}@127.0.0.1:5432/adapter_test" >> "$GITHUB_ENV"
+      - name: Unit tests on Postgres (MYMARK_REQUIRE_PG=1 turns a missing database into a failure)
+        run: |
+          mkdir -p "$RUNNER_TEMP/no-secrets"
+          MYMARK_ADAPTER_SECRETS="$RUNNER_TEMP/no-secrets" MYMARK_REQUIRE_PG=1 npm run test:unit | tee "$RUNNER_TEMP/unit.txt"
+          grep -qx '# skipped 0' "$RUNNER_TEMP/unit.txt" || { echo "::error::Some tests were skipped"; exit 1; }
+
+  security:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0 # full history for the secret scan
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - name: Secret scan of the full git history (gitleaks, checksum-verified binary)
+        working-directory: .
+        run: |
+          curl -sSLf -o "$RUNNER_TEMP/gitleaks.tgz" "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          echo "${GITLEAKS_SHA256}  $RUNNER_TEMP/gitleaks.tgz" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/gitleaks.tgz" -C "$RUNNER_TEMP" gitleaks
+          "$RUNNER_TEMP/gitleaks" git --redact --no-banner --exit-code 1 .
+      - run: npm ci --ignore-scripts
+      - name: Dependency advisories (runtime dependencies, high and critical)
+        run: npm audit --omit=dev --audit-level=high
+      - name: Licence allowlist (runtime dependencies)
+        run: npm run licenses
+
+  image:
+    needs: [typecheck-and-unit-sqlite, unit-postgres, security]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Reproducible build time (commit time)
+        run: echo "SOURCE_DATE_EPOCH=$(git log -1 --format=%ct)" >> "$GITHUB_ENV"
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - name: Build the image (not pushed)
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: adapters/erpnext-adapter
+          push: false
+          provenance: false
+          sbom: false
+          outputs: type=docker,name=myresoplan-erpnext-adapter:ci,rewrite-timestamp=true
+          build-args: |
+            SOURCE_DATE_EPOCH=${{ env.SOURCE_DATE_EPOCH }}
+            VERSION=ci-${{ github.sha }}
+            REVISION=${{ github.sha }}
+      - name: Image size and ID
+        run: docker image inspect myresoplan-erpnext-adapter:ci --format 'id={{.Id}} size={{.Size}} created={{.Created}}' | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Start a throw-away Postgres for the smoke test
+        run: |
+          pw="$(openssl rand -hex 24)"
+          echo "::add-mask::$pw"
+          docker run -d --name pg -e POSTGRES_USER=adapter_ci -e POSTGRES_PASSWORD="$pw" -e POSTGRES_DB=adapter_smoke -p 127.0.0.1:5432:5432 "$POSTGRES_IMAGE" >/dev/null
+          for _ in $(seq 1 30); do docker exec pg pg_isready -U adapter_ci -d adapter_smoke >/dev/null 2>&1 && break; sleep 1; done
+          docker exec pg pg_isready -U adapter_ci -d adapter_smoke
+          echo "SMOKE_PG_URL=postgres://adapter_ci:${pw}@127.0.0.1:5432/adapter_smoke" >> "$GITHUB_ENV"
+      - name: Container smoke test
+        run: scripts/ci-smoke.sh myresoplan-erpnext-adapter:ci "$SMOKE_PG_URL"
+      - name: Image vulnerability scan (fixable high and critical fail the job)
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          version: ${{ env.TRIVY_VERSION }}
+          image-ref: myresoplan-erpnext-adapter:ci
+          scanners: vuln
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: "1"
+          format: table
