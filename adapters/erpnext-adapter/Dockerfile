@@ -12,8 +12,11 @@ RUN --mount=type=secret,id=build_ca,required=false \
     if [ -f /run/secrets/build_ca ]; then export NODE_EXTRA_CA_CERTS=/run/secrets/build_ca; fi; \
     npm ci --omit=dev --ignore-scripts --no-audit --no-fund && npm cache clean --force
 
-# Stage 2: distroless Node 22 (no shell, no package manager), non-root.
-FROM gcr.io/distroless/nodejs22-debian12:nonroot@sha256:13593b7570658e8477de39e2f4a1dd25db2f836d68a0ba771251572d23bb4f8e
+# Stage 2: distroless Node 22 on Debian 13 (no shell, no package manager), non-root.
+# Debian 13 rather than 12: on 2026-12-20 the newest Debian 12 image still had 8 fixable high/critical CVEs in
+# glibc and OpenSSL (CI Trivy gate, run 50577194706). Node and npm packages are pure JavaScript, so the deps stage's
+# Debian release does not matter.
+FROM gcr.io/distroless/nodejs22-debian13:nonroot@sha256:985b7a195968208e02e7af9713e0941b395b71a0cc861f218991076a73a28533
 ARG VERSION=dev
 ARG REVISION=unknown
 LABEL org.opencontainers.image.title="myresoplan-erpnext-adapter" \
