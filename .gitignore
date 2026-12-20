@@ -12,6 +12,9 @@ common_site_config.json
 *credentials*.json
 
 # --- Database dumps / backups (may contain personal data) ---
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm
 *.sql
 *.sql.gz
 *.dump

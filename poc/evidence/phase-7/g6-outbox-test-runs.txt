@@ -1,0 +1,74 @@
+G6 durable event outbox: test evidence (run 2026-12-20 UTC, this container)
+Node v22.23.5; adapter commit base 9c421e0 plus the G6 change in the same commit as this file.
+
+== 1. Typecheck ==
+tsc --noEmit: clean
+
+== 2. Adapter unit tests (includes O1-O5 outbox tests; real HTTP subscriber, real SQLite file) ==
+ok 1 - valid token is accepted and yields tenant + scopes from the token
+ok 2 - missing / malformed tokens are refused
+ok 3 - alg=none and other algorithms are refused
+ok 4 - tampered payload (tenant switch) breaks the signature
+ok 5 - wrong secret, unknown client, wrong audience are refused
+ok 6 - expired, future-dated and over-long tokens are refused
+ok 7 - tenant and scope outside the client's grant are refused (403)
+ok 8 - key rotation: every active key verifies; a removed key is refused
+ok 9 - rate limiter: bucket empties, refills, keys are independent
+ok 10 - rate limiter memory is bounded
+ok 11 - audit log: chain verifies, and editing or deleting a line is detected
+ok 12 - error normalization: ERPNext codes map to MyMark codes without tracebacks
+ok 13 - webhook signature: ERPNext scheme verifies; tampering and wrong secret fail
+ok 14 - secret refs cannot escape the secrets directory
+ok 15 - input validation rejects unknown fields, bad dates, wildcards and bad keys
+ok 16 - O1 subscriber offline: event is stored, retried, and delivered once the subscriber is back
+ok 17 - O2 adapter restart: pending deliveries in the file are sent by the next process; dedupe survives the restart
+ok 18 - O3 restart with a due row: delivered without any operator action
+ok 19 - O4 a 4xx rejection is marked dead at once; repeated failures stop at maxAttempts
+ok 20 - O5 tenant scoping: events go only to subscribers of that tenant and list() never mixes tenants
+# tests 20
+# pass 20
+# fail 0
+
+== 3. Adapter live integration tests against ERPNext tenant-a/tenant-b (T18 = outbox + adapter restart) ==
+ok 1 - T01 health is public and minimal; security headers set
+ok 2 - T02 authentication: no token, bad token, expired token -> 401 with normalized body
+ok 3 - T03 authorization: tenant not granted to client and missing scope -> 403
+ok 4 - T04 input validation: bad JSON, unknown fields, bad types, missing Idempotency-Key, wrong content type
+ok 5 - T05 create customer in tenant-a is idempotent (201, replay 200, conflicting replay 409)
+ok 6 - T06 tenant isolation: tenant-a's customer is invisible to tenant-b (get, search, same key)
+ok 7 - T07 items list and sales order create (draft, then submitted) with idempotency
+ok 8 - T08 ERP validation errors are normalized (422/404) without tracebacks
+ok 9 - T09 invoices and AR summary for an invoiced customer; tenant-b cannot see them
+ok 10 - T10 async report: Stock Balance runs as an ERPNext prepared report (202, poll, completed)
+ok 11 - T11 async report: Accounts Receivable Summary (non-prepared, same contract)
+ok 12 - T12 webhooks: ERPNext's signed event for the new customer reaches the adapter and the signed subscriber
+ok 13 - T13 webhooks: forged, wrong-tenant and replayed deliveries are rejected or de-duplicated
+ok 14 - T14 rate limiting: per tenant+client bucket returns 429 with Retry-After
+ok 15 - T15 upstream failures are normalized: unreachable ERP -> 503, untrusted TLS -> 502
+ok 16 - T16 audit log: every request recorded, chain intact, no tokens or secrets in it
+ok 17 - T17 key rotation: old and new keys work during overlap; a retired key is refused
+ok 18 - T18 durable outbox: event accepted while the subscriber is down survives an adapter restart and is delivered
+# tests 18
+# pass 18
+# fail 0
+
+== 4. MyMark_CRM suite incl. live L01-L07 (branch claude/mycure-erp-adapter-integration, adapter with outbox) ==
+ Test Files  12 passed (12)
+      Tests  109 passed (109)
+✓ tests/integration/erp-e2e.test.ts > LIVE MyCuRe -> adapter -> ERPNext end-to-end > L01 status: configured, connected and the adapter accepts this workspace 48ms
+✓ tests/integration/erp-e2e.test.ts > LIVE MyCuRe -> adapter -> ERPNext end-to-end > L02 linking a CRM account creates a real ERPNext customer in tenant-a (idempotent) 40ms
+✓ tests/integration/erp-e2e.test.ts > LIVE MyCuRe -> adapter -> ERPNext end-to-end > L03 finance view returns real ERPNext receivables for the linked customer 38ms
+✓ tests/integration/erp-e2e.test.ts > LIVE MyCuRe -> adapter -> ERPNext end-to-end > L04 a won opportunity becomes a submitted ERPNext sales order 152ms
+✓ tests/integration/erp-e2e.test.ts > LIVE MyCuRe -> adapter -> ERPNext end-to-end > L05 ERPNext webhooks flow back: the CRM links are marked synced by signed adapter events 1517ms
+✓ tests/integration/erp-e2e.test.ts > LIVE MyCuRe -> adapter -> ERPNext end-to-end > L06 tenant isolation across the whole chain: workspace B lands in tenant-b and cannot see tenant-a 58ms
+✓ tests/integration/erp-e2e.test.ts > LIVE MyCuRe -> adapter -> ERPNext end-to-end > L07 R1 live: link to an EXISTING ERPNext customer with real invoices; tenant-b cannot link it 81ms
+
+== 5. Acceptance: CRM receiver down -> adapter restart -> receiver back ==
+After the CRM suite ended (its receiver on 127.0.0.1:3901 closed), ERPNext sent 2 more tenant-b events.
+Outbox state before restart: delivered 3, pending 2 (attempts 9, last_error 'connect ECONNREFUSED 127.0.0.1:3901').
+02:50:32 adapter stopped; 02:50:34 adapter restarted on the same outbox file; 02:50:34 receiver started (verifies HMAC with the MyCuRe subscriber key).
+receiver: 2026-12-20T02:50:37.947Z received erp.customer.created tenant-b eventId=ddf0e51d-e74a-4291-8f63-916bddaa7899 signatureValid=true
+receiver: 2026-12-20T02:50:37.950Z received erp.customer.updated tenant-b eventId=4debd906-417c-4d69-9ada-f23cb0e0f435 signatureValid=true
+Outbox state after: [{"status":"delivered","n":5}]
+
+Not rerun: ERPNext regression suites (no ERPNext configuration change).

@@ -100,6 +100,7 @@ export function createAdapter(cfg: AdapterConfig): AdapterApp {
     cfg.subscribers.map((s) => ({ url: s.url, tenants: s.tenants, secret: resolveSecret(cfg.secretsDir, s.secretRef) })),
     (ev, sub, ok, detail) =>
       audit.write({ requestId: ev.id, tenantId: ev.tenantId, action: "event.deliver", target: `${ev.type} -> ${new URL(sub).host}`, outcome: ok ? "ok" : "error", status: ok ? 200 : 502, detail }),
+    { path: cfg.outboxPath, ...cfg.outbox },
   );
 
   // Tenant resolution: the ONLY input is the verified token's tenant_id.
@@ -273,7 +274,7 @@ export function createAdapter(cfg: AdapterConfig): AdapterApp {
     events,
     async close() {
       await new Promise<void>((r) => server.close(() => r()));
-      await events.drain();
+      await events.close();
       for (const e of erps.values()) e.close();
     },
   };

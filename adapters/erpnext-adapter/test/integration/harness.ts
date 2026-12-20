@@ -31,6 +31,11 @@ export interface Received {
 
 export interface Harness {
   app: AdapterApp;
+  outboxPath: string;
+  /** HTTP status the test subscriber answers with (204 normally; set 503 to simulate MyCuRe being down). */
+  subscriberStatus: number;
+  /** Stop the adapter and start a new instance on the same config, audit log and outbox file. */
+  restart(): Promise<void>;
   base: string;
   auditPath: string;
   received: Received[];
@@ -50,6 +55,7 @@ export async function startHarness(): Promise<Harness> {
     subscriber: ensureKey("subscriber-test.key"),
   };
   const received: Received[] = [];
+  const state = { subscriberStatus: 204 };
   const sub = http.createServer((req, res) => {
     const chunks: Buffer[] = [];
     req.on("data", (c) => chunks.push(c));
@@ -59,7 +65,7 @@ export async function startHarness(): Promise<Harness> {
       const expected = Buffer.from("v1=" + createHmac("sha256", keys.subscriber).update(`${ts}.${body}`).digest("hex"));
       const got = Buffer.from(String(req.headers["x-mymark-signature"] ?? ""));
       received.push({ headers: req.headers, body, validSignature: got.length === expected.length && timingSafeEqual(got, expected) });
-      res.writeHead(204).end();
+      res.writeHead(state.subscriberStatus).end();
     });
   });
   await new Promise<void>((r) => sub.listen(0, "127.0.0.1", r));
@@ -79,6 +85,8 @@ export async function startHarness(): Promise<Harness> {
     listen: { host: "127.0.0.1", port: PORT },
     secretsDir: SECRETS,
     auditLogPath: auditPath,
+    outboxPath: path.join(dir, "outbox.sqlite"),
+    outbox: { pollMs: 200, retryBaseMs: 200, maxBackoffMs: 1000, maxAttempts: 50 },
     rateLimit: { capacity: 40, refillPerSec: 1 },
     tenants: {
       "tenant-a": tenant("a"),
@@ -96,13 +104,27 @@ export async function startHarness(): Promise<Harness> {
     },
     subscribers: [{ url: `http://127.0.0.1:${subPort}/events`, secretRef: "file:subscriber-test.key", tenants: ["tenant-a"] }],
   });
-  const app = createAdapter(cfg);
+  let app = createAdapter(cfg);
   await new Promise<void>((r) => app.server.listen(PORT, "127.0.0.1", r));
   const base = `http://127.0.0.1:${PORT}`;
   const secretFor: Record<string, string> = { mycure: keys.mycure, "test-probe": keys.probe, "test-readonly-a": keys.readonlyA, "test-rotation": keys.rotNew, "test-rotation:old": keys.rotOld, "test-rotation:retired": keys.rotRetired };
 
   return {
-    app,
+    get app() {
+      return app;
+    },
+    outboxPath: cfg.outboxPath,
+    get subscriberStatus() {
+      return state.subscriberStatus;
+    },
+    set subscriberStatus(v: number) {
+      state.subscriberStatus = v;
+    },
+    async restart() {
+      await app.close();
+      app = createAdapter(cfg);
+      await new Promise<void>((r) => app.server.listen(PORT, "127.0.0.1", r));
+    },
     base,
     auditPath,
     received,

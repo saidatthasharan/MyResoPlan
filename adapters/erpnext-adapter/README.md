@@ -76,3 +76,18 @@ To rotate a key with no downtime:
 4. Remove the old key from `secretRefs`, restart the adapter, and delete the old key file. Tokens signed with the old key are now refused with 401. Integration test T17 checks this.
 
 At most 3 keys can be active per client.
+
+## Event outbox (durable delivery)
+
+Every accepted ERPNext event is saved to a SQLite file (`outboxPath`, created with mode 600) before it is sent.
+Deliveries are retried from that file with exponential backoff, so events survive an offline subscriber and an adapter restart.
+
+- Settings (`outbox` in the config; defaults shown in `config/adapter.example.json`):
+  - `pollMs`: how often due retries are checked.
+  - `retryBaseMs` and `maxBackoffMs`: the first retry delay, which doubles up to the maximum.
+  - `maxAttempts`: how many failed attempts before a delivery is marked `dead`.
+  - `retentionDays`: how long delivered events are kept, for the pull feed and dedupe.
+- A subscriber answering 4xx (other than 429) is not retried; the row is marked `dead`. Every attempt is written to the audit log (`event.deliver`).
+- Delivery is at least once. Subscribers must ignore an `X-MyMark-Event-Id` they have already processed.
+- Keep the file on persistent storage, back it up with the audit log, and run **one adapter process per file** (see gap G1).
+- Never commit the file; `*.sqlite` is git-ignored.

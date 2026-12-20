@@ -48,6 +48,17 @@ export const ConfigSchema = z.strictObject({
   maxTokenTtlSec: z.number().int().min(30).max(3600).default(300),
   secretsDir: z.string().min(1),
   auditLogPath: z.string().min(1),
+  /** Durable event store and delivery outbox (SQLite). Must survive restarts; one adapter process per file. */
+  outboxPath: z.string().min(1),
+  outbox: z
+    .strictObject({
+      pollMs: z.number().int().min(50).max(60000).default(1000),
+      retryBaseMs: z.number().int().min(10).max(600000).default(1000),
+      maxBackoffMs: z.number().int().min(10).max(3600000).default(300000),
+      maxAttempts: z.number().int().min(1).max(100).default(12),
+      retentionDays: z.number().int().min(1).max(365).default(7),
+    })
+    .prefault({}),
   rateLimit: z.strictObject({ capacity: z.number().int().min(1).default(60), refillPerSec: z.number().positive().default(1) }),
   tenants: z.record(z.string().regex(/^[a-z0-9-]{1,63}$/), TenantSchema),
   clients: z.record(z.string().regex(/^[a-z0-9-]{1,63}$/), ClientSchema),

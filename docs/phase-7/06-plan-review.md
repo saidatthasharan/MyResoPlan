@@ -75,7 +75,7 @@ The gaps already recorded also stand: G1 (single instance), G3 (the Accounts Use
 | CP0 (owner) | Make both repositories private. Restrict the GCP key. Decide D1 and D5. Approve R1 and R2. | Anonymous API returns 404; decisions recorded | — |
 | CP1 ✅ done 2026-12-19 | Fix R1: link to an existing ERP customer | Linking with an `erpCustomerId` that exists in the tenant stores the link and creates nothing. An ID from another tenant returns 404. Tests: adapter and CRM integration, plus one live run. | Small |
 | CP2 ✅ done 2026-12-19 (R2 and G3) | Fix R2, short term: a separate client key per environment, plus documented rotation. Fix G3: a custom read-only "MyMark Adapter" role in ERPNext, made through site configuration. | Old key refused after rotation. Adapter tests 16/16 pass with the narrower role. | Small |
-| CP3 | Fix G6: a durable outbox in the adapter (for example SQLite or Postgres), with retry | Events created while the CRM is down are delivered once it is back (test: stop the receiver, then restart it). | Medium |
+| CP3 ✅ done 2026-12-20 | Fix G6: a durable outbox in the adapter (for example SQLite or Postgres), with retry | Events created while the CRM is down are delivered once it is back (test: stop the receiver, then restart it). | Medium |
 | CP4 | Merge (owner): D1, then PR #7 | CI green on `main` | — |
 | Later | R3, R4, a UI, asymmetric keys | Defined when scheduled | — |
 
@@ -95,3 +95,11 @@ The gaps already recorded also stand: G1 (single instance), G3 (the Accounts Use
 | R2 | Adapter: up to 3 active keys per client (`secretRefs`), so keys can be rotated with no downtime. This environment now uses its own client, `mycure-poc`, with a new key. Rotation runbook in the adapter README. | Adapter unit 15/15 and live 17/17 (T17 tests rotation). The old shared key is refused (401). | same |
 
 G3 (approved separately): done; results are in `03-adapter-design.md` §4 and §5 and in `poc/evidence/phase-7/g3-adapter-test-runs.txt`. The rest of R2 (asymmetric keys or mTLS) remains a later item.
+
+## 9. Results for G6 / CP3 (approved 2026-12-20)
+
+| What changed | Result | Evidence |
+|---|---|---|
+| Adapter: events and their deliveries are stored in a SQLite outbox before delivery, retried with backoff, and kept across restarts (`node:sqlite`, built into Node 22; no new dependency). Config gains `outboxPath` and optional `outbox` settings. | Adapter unit 20/20 (5 new outbox tests) and live 18/18 (new T18: subscriber down, adapter restarted, subscriber back, event delivered). CRM 109/109 including live L01–L07. Acceptance run with the CRM's own receiver key: 2 real tenant-b ERPNext events that arrived after the CRM receiver had stopped were still pending after 9 attempts, survived an adapter restart, and were delivered with valid signatures 3.5 s after the receiver came back. | `poc/evidence/phase-7/g6-outbox-test-runs.txt` |
+
+Not changed: no ERPNext configuration change, so the ERPNext regression suites were not rerun. Remaining: replaying `dead` rows, and running more than one instance (G1). Note: Node prints an "ExperimentalWarning" for `node:sqlite` at start-up; the API is stable in our tests, but it should be re-checked when moving to a Node 24 LTS image.

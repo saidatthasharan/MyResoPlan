@@ -294,3 +294,33 @@ test("T17 key rotation: old and new keys work during overlap; a retired key is r
   assert.equal(retired.status, 401);
   assert.equal(retired.json.error.details.reason, "bad token signature");
 });
+
+test("T18 durable outbox: event accepted while the subscriber is down survives an adapter restart and is delivered", async () => {
+  const body = JSON.stringify({ event: "customer.updated", doctype: "Customer", name: `Outbox ${RUN}`, modified: "2026-12-20 00:00:00", mymark_ref: "" });
+  const sig = createHmac("sha256", readFileSync(path.join(SECRETS, "tenant-a-webhook-secret"), "utf8").trim()).update(body).digest("base64");
+  h.subscriberStatus = 503; // MyCuRe receiver down
+  const r = await h.call("POST", "/erp/v1/webhooks/tenant-a", { raw: body, headers: { "X-Frappe-Webhook-Signature": sig } });
+  assert.equal(r.status, 202);
+  const id = r.json.eventId as string;
+  const attemptsFor = () => h.received.filter((x) => JSON.parse(x.body).id === id).length;
+  assert.ok(await waitFor(() => attemptsFor() >= 2 || undefined, 10000, 100), "delivery was attempted and retried while the subscriber returned 503");
+  const beforeRestart = attemptsFor();
+
+  await h.restart(); // in-memory state is gone; only the outbox file remains
+  assert.equal(h.app.events.stats().pending >= 1, true, "the pending delivery is in the file after restart");
+  assert.equal((await h.call("POST", "/erp/v1/webhooks/tenant-a", { raw: body, headers: { "X-Frappe-Webhook-Signature": sig } })).json.duplicate, true, "dedupe survives restart");
+  h.subscriberStatus = 204; // receiver back
+
+  const ok = await waitFor(() => {
+    const entries = readFileSync(h.auditPath, "utf8").trim().split("\n").map((l) => JSON.parse(l));
+    return entries.find((e) => e.action === "event.deliver" && e.requestId === id && e.outcome === "ok");
+  }, 15000, 200);
+  assert.ok(ok, "delivered after restart once the subscriber was back");
+  assert.ok(attemptsFor() > beforeRestart);
+  const last = h.received.filter((x) => JSON.parse(x.body).id === id).at(-1)!;
+  assert.equal(last.validSignature, true);
+  assert.equal(h.app.events.stats().pending, 0, "nothing left pending");
+  const feed = await h.call("GET", "/erp/v1/events", { token: A() });
+  assert.ok(feed.json.data.some((e: any) => e.id === id), "pull API still lists the event after restart");
+  assert.equal(verifyAuditChain(h.auditPath).ok, true, "audit chain intact across the restart");
+});
