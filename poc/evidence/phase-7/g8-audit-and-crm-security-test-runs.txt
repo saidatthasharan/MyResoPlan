@@ -191,3 +191,8 @@ image: smoke 'audit verify (file sink): 1 chains intact', 'audit verify (store s
    needs a real Google account. The CSP stays report-only until the owner checks sign-in in a browser.
 
 == K. Secret scans before each commit: scripts/check-no-secrets.sh OK; gitleaks protect --staged: no leaks; known-value scan: 188 values, 0 leaks (both repositories)
+
+== L. CRM GitHub CI on claude/crm-security-c03-c04 (70458a5): run 50605370912 "MyMark CRM CI", conclusion success
+Typecheck, unit tests and production build: success. Tests  47 passed | 71 skipped (118)
+PostgreSQL integration and security tests: success. Tests  111 passed | 7 skipped (118)  (skipped: live ERP tests; they need a running adapter)
+Correction: the first report of this checkpoint said the CRM repository has no CI. It has one (.github/workflows/ci.yml, added with R1.4).

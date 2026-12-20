@@ -237,7 +237,7 @@ Commits:
 | 4 | Real `mymark_adapter` database migrates 2 → 3 with data kept | **Pass.** 10 events and 10 outbox rows before and after. |
 | 5 | CRM: existing tests and CS1–CS5 pass; live ERP suite passes | **Pass.** 118/118 (109 before + 9 new), live ERP tests included. |
 | 6 | CRM production build: 0 CSP violations in headless Chromium | **Pass, after one fix.** Page load: 0. Clicking Google sign-in with the first CSP: 1 violation (Firebase loads `apis.google.com/js/api.js`), so `https://apis.google.com` was added to `script-src`; then 0. **Not run:** the rest of Google sign-in. This session's network refuses `apis.google.com`, and a real sign-in needs a real Google account. |
-| 7 | CI green; secret scans clean on both repositories | **Pass.** CI run 50604932057 green (gitleaks, npm audit 0, licences 15 OK, Trivy 0). Pre-commit scans clean on both repositories. The CRM repository has no CI, so its tests were run here only. |
+| 7 | CI green; secret scans clean on both repositories | **Pass.** CI run 50604932057 green (gitleaks, npm audit 0, licences 15 OK, Trivy 0). Pre-commit scans clean on both repositories. CRM CI (`MyMark CRM CI`, run 50605370912 on 70458a5) green: typecheck, unit tests and production build (47 passed, 71 skipped there); PostgreSQL integration job 111 passed, 7 skipped (the live ERP tests, which need a running adapter and ran here only). *Correction: an earlier report said the CRM had no CI; that was wrong.* |
 | 8 | Image rebuilt in CI, smoke test passes with `scripts/audit.ts` | **Pass.** In CI and locally. The smoke test now also runs `audit verify` on the file sink and the Postgres store sink. |
 
 Measured latency of an audited request (§A5; no target was set). 500 requests, milliseconds, median and 95th percentile:
