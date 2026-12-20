@@ -16,6 +16,7 @@ import { DatabaseSync } from "node:sqlite";
 import { RateLimiter } from "./ratelimit.ts";
 import type { MyMarkEvent } from "./webhooks.ts";
 import type { ReportRun } from "./reports.ts";
+import { chainRecord, GENESIS, type AuditEntry } from "./audit.ts";
 
 export type OutboxStatus = "pending" | "delivered" | "dead";
 
@@ -141,6 +142,21 @@ export interface RateResult {
   retryAfterSec: number;
 }
 
+export interface AuditHead {
+  chain: string;
+  seq: number;
+  hash: string;
+}
+
+export interface AuditRow {
+  seq: number;
+  record: string;
+  hash: string;
+}
+
+/** The fields hashed into one audit record. chain and seq are inside, so a record cannot be moved unnoticed. */
+export const auditFields = (chain: string, seq: number, ts: string, entry: AuditEntry) => ({ ts, chain, seq, ...entry });
+
 export interface AdapterStore {
   readonly kind: "sqlite" | "postgres";
   /** Create or upgrade the schema. Safe to run from several copies at once. */
@@ -178,6 +194,14 @@ export interface AdapterStore {
   outboxActions(limit: number): Promise<OutboxActionRecord[]>;
   /** Dead deliveries that died before olderThanMs (start-up warning). */
   outboxDeadCount(olderThanMs: number): Promise<number>;
+
+  // Central audit (G8). audit_log is append-only: the database refuses UPDATE and DELETE on it.
+  /** Appends one record to `chain` in one transaction (locks the chain's head row, so the chain stays linear). */
+  auditAppend(chain: string, ts: string, entry: AuditEntry): Promise<void>;
+  auditHeads(): Promise<AuditHead[]>;
+  /** Chains that have at least one record. */
+  auditChains(): Promise<string[]>;
+  auditRead(chain: string, afterSeq: number, limit: number): Promise<AuditRow[]>;
 }
 
 export type StoreConfig =
@@ -262,6 +286,24 @@ export class SqliteStore implements AdapterStore {
             rows INTEGER NOT NULL
           );
           PRAGMA user_version = 3;
+        `);
+      }
+      if (version < 4) {
+        this.db.exec(`
+          CREATE TABLE IF NOT EXISTS audit_log (
+            chain TEXT NOT NULL,
+            seq INTEGER NOT NULL,
+            ts_ms INTEGER NOT NULL,
+            tenant_id TEXT,
+            action TEXT NOT NULL,
+            record TEXT NOT NULL,
+            hash TEXT NOT NULL,
+            PRIMARY KEY (chain, seq)
+          );
+          CREATE TABLE IF NOT EXISTS audit_heads (chain TEXT PRIMARY KEY, seq INTEGER NOT NULL, hash TEXT NOT NULL);
+          CREATE TRIGGER IF NOT EXISTS audit_log_no_update BEFORE UPDATE ON audit_log BEGIN SELECT RAISE(ABORT, 'audit_log is append-only'); END;
+          CREATE TRIGGER IF NOT EXISTS audit_log_no_delete BEFORE DELETE ON audit_log BEGIN SELECT RAISE(ABORT, 'audit_log is append-only'); END;
+          PRAGMA user_version = 4;
         `);
       }
     });
@@ -426,6 +468,28 @@ export class SqliteStore implements AdapterStore {
 
   async outboxDeadCount(olderThanMs: number): Promise<number> {
     return Number((this.db.prepare("SELECT COUNT(*) AS n FROM outbox WHERE status = 'dead' AND updated_ms < ?").get(olderThanMs) as { n: number }).n);
+  }
+
+  async auditAppend(chain: string, ts: string, entry: AuditEntry): Promise<void> {
+    this.tx(() => {
+      const head = this.db.prepare("SELECT seq, hash FROM audit_heads WHERE chain = ?").get(chain) as { seq: number; hash: string } | undefined;
+      const seq = Number(head?.seq ?? 0) + 1;
+      const { text, hash } = chainRecord(head?.hash ?? GENESIS, auditFields(chain, seq, ts, entry));
+      this.db.prepare("INSERT INTO audit_log (chain, seq, ts_ms, tenant_id, action, record, hash) VALUES (?, ?, ?, ?, ?, ?, ?)").run(chain, seq, Date.parse(ts), entry.tenantId ?? null, entry.action, text, hash);
+      this.db.prepare("INSERT INTO audit_heads (chain, seq, hash) VALUES (?, ?, ?) ON CONFLICT (chain) DO UPDATE SET seq = excluded.seq, hash = excluded.hash").run(chain, seq, hash);
+    });
+  }
+
+  async auditHeads(): Promise<AuditHead[]> {
+    return (this.db.prepare("SELECT chain, seq, hash FROM audit_heads ORDER BY chain").all() as unknown as AuditHead[]).map((h) => ({ chain: h.chain, seq: Number(h.seq), hash: h.hash }));
+  }
+
+  async auditChains(): Promise<string[]> {
+    return (this.db.prepare("SELECT DISTINCT chain FROM audit_log ORDER BY chain").all() as { chain: string }[]).map((r) => r.chain);
+  }
+
+  async auditRead(chain: string, afterSeq: number, limit: number): Promise<AuditRow[]> {
+    return (this.db.prepare("SELECT seq, record, hash FROM audit_log WHERE chain = ? AND seq > ? ORDER BY seq LIMIT ?").all(chain, afterSeq, limit) as unknown as AuditRow[]).map((r) => ({ seq: Number(r.seq), record: r.record, hash: r.hash }));
   }
 }
 

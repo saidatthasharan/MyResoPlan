@@ -4,7 +4,8 @@
 import pg from "pg";
 import type { MyMarkEvent } from "./webhooks.ts";
 import type { ReportRun } from "./reports.ts";
-import { checkReplay, deadWhere, DEAD_COLS, readCa, rowToAction, rowToDead, rowToEvent, type AdapterStore, type DeadDelivery, type DeadFilter, type DeadRowDb, type DueDelivery, type OutboxAction, type OutboxActionRecord, type OutboxStatus, type RateResult } from "./store.ts";
+import { chainRecord, GENESIS, type AuditEntry } from "./audit.ts";
+import { auditFields, checkReplay, deadWhere, DEAD_COLS, readCa, rowToAction, rowToDead, rowToEvent, type AdapterStore, type AuditHead, type AuditRow, type DeadDelivery, type DeadFilter, type DeadRowDb, type DueDelivery, type OutboxAction, type OutboxActionRecord, type OutboxStatus, type RateResult } from "./store.ts";
 
 /** Turns ? placeholders into $n, numbering from `from`. */
 const dollars = (sql: string, from = 1) => {
@@ -68,6 +69,29 @@ export const MIGRATIONS: string[] = [
     filter TEXT NOT NULL,
     rows INTEGER NOT NULL
   );
+  `,
+  // 3: central audit (G8). Append-only: a trigger refuses UPDATE, DELETE and TRUNCATE, and those rights are revoked.
+  // The adapter's role owns the table, so it could still undo this; a separate owner role is decision AD-3.
+  `
+  CREATE TABLE audit_log (
+    chain TEXT NOT NULL,
+    seq BIGINT NOT NULL,
+    ts_ms BIGINT NOT NULL,
+    tenant_id TEXT,
+    action TEXT NOT NULL,
+    record TEXT NOT NULL,
+    hash TEXT NOT NULL,
+    PRIMARY KEY (chain, seq)
+  );
+  CREATE INDEX audit_log_ts ON audit_log (ts_ms);
+  CREATE TABLE audit_heads (chain TEXT PRIMARY KEY, seq BIGINT NOT NULL, hash TEXT NOT NULL);
+  CREATE FUNCTION audit_log_append_only() RETURNS trigger LANGUAGE plpgsql AS $f$
+    BEGIN RAISE EXCEPTION 'audit_log is append-only'; END
+  $f$;
+  CREATE TRIGGER audit_log_no_change BEFORE UPDATE OR DELETE ON audit_log FOR EACH ROW EXECUTE FUNCTION audit_log_append_only();
+  CREATE TRIGGER audit_log_no_truncate BEFORE TRUNCATE ON audit_log FOR EACH STATEMENT EXECUTE FUNCTION audit_log_append_only();
+  REVOKE UPDATE, DELETE, TRUNCATE ON audit_log FROM PUBLIC;
+  REVOKE UPDATE, DELETE, TRUNCATE ON audit_log FROM CURRENT_USER;
   `,
 ];
 
@@ -269,5 +293,28 @@ export class PostgresStore implements AdapterStore {
 
   async outboxDeadCount(olderThanMs: number): Promise<number> {
     return Number((await this.pool.query<{ n: string }>("SELECT COUNT(*) AS n FROM outbox WHERE status = 'dead' AND updated_ms < $1", [olderThanMs])).rows[0]?.n ?? 0);
+  }
+
+  async auditAppend(chain: string, ts: string, entry: AuditEntry): Promise<void> {
+    await this.tx(async (c) => {
+      await c.query("INSERT INTO audit_heads (chain, seq, hash) VALUES ($1, 0, $2) ON CONFLICT (chain) DO NOTHING", [chain, GENESIS]);
+      const h = (await c.query<{ seq: string; hash: string }>("SELECT seq, hash FROM audit_heads WHERE chain = $1 FOR UPDATE", [chain])).rows[0] as { seq: string; hash: string };
+      const seq = Number(h.seq) + 1;
+      const { text, hash } = chainRecord(h.hash, auditFields(chain, seq, ts, entry));
+      await c.query("INSERT INTO audit_log (chain, seq, ts_ms, tenant_id, action, record, hash) VALUES ($1, $2, $3, $4, $5, $6, $7)", [chain, seq, Date.parse(ts), entry.tenantId ?? null, entry.action, text, hash]);
+      await c.query("UPDATE audit_heads SET seq = $2, hash = $3 WHERE chain = $1", [chain, seq, hash]);
+    });
+  }
+
+  async auditHeads(): Promise<AuditHead[]> {
+    return (await this.pool.query<{ chain: string; seq: string; hash: string }>("SELECT chain, seq, hash FROM audit_heads WHERE seq > 0 ORDER BY chain")).rows.map((h) => ({ chain: h.chain, seq: Number(h.seq), hash: h.hash }));
+  }
+
+  async auditChains(): Promise<string[]> {
+    return (await this.pool.query<{ chain: string }>("SELECT DISTINCT chain FROM audit_log ORDER BY chain")).rows.map((r) => r.chain);
+  }
+
+  async auditRead(chain: string, afterSeq: number, limit: number): Promise<AuditRow[]> {
+    return (await this.pool.query<{ seq: string; record: string; hash: string }>("SELECT seq, record, hash FROM audit_log WHERE chain = $1 AND seq > $2 ORDER BY seq LIMIT $3", [chain, afterSeq, limit])).rows.map((r) => ({ seq: Number(r.seq), record: r.record, hash: r.hash }));
   }
 }

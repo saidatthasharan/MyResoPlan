@@ -8,7 +8,6 @@ import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { startHarness, waitFor, SECRETS, type Harness } from "./harness.ts";
-import { verifyAuditChain } from "../../src/audit.ts";
 
 let h: Harness;
 const RUN = Date.now().toString(36);
@@ -266,11 +265,11 @@ test("T15 upstream failures are normalized: unreachable ERP -> 503, untrusted TL
 
 test("T16 audit log: every request recorded, chain intact, no tokens or secrets in it", async () => {
   await h.app.events.drain();
-  const text = readFileSync(h.auditPath, "utf8");
-  const chain = verifyAuditChain(h.auditPath);
+  const view = await h.audit();
+  const { text, entries } = view;
+  const chain = { ok: view.ok, lines: view.records, sink: h.app.audit.kind, store: h.storeKind };
   assert.equal(chain.ok, true);
   assert.ok(chain.lines > 50);
-  const entries = text.trim().split("\n").map((l) => JSON.parse(l));
   assert.ok(entries.some((e) => e.action === "customer.create" && e.outcome === "ok" && e.tenantId === "tenant-a" && e.clientId === "mycure" && e.subject === "it-user-1"));
   assert.ok(entries.some((e) => e.outcome === "denied" && e.status === 429));
   assert.ok(entries.some((e) => e.action === "webhook.receive" && e.code === "BAD_SIGNATURE"));
@@ -283,7 +282,7 @@ test("T16 audit log: every request recorded, chain intact, no tokens or secrets 
   for (const f of ["client-mycure.key", "tenant-a-webhook-secret"]) assert.ok(!text.includes(readFileSync(path.join(SECRETS, f), "utf8").trim()));
   if (process.env.ADAPTER_EVIDENCE_DIR) {
     const { writeFileSync } = await import("node:fs");
-    const summary = { run: RUN, lines: chain.lines, chainIntact: chain.ok, byOutcome: entries.reduce((m: Record<string, number>, e) => ((m[e.outcome] = (m[e.outcome] ?? 0) + 1), m), {}), actions: [...new Set(entries.map((e) => e.action))].sort(), records: { customerA: created.customerA, salesOrderA: created.soA } };
+    const summary = { run: RUN, sink: chain.sink, store: chain.store, lines: chain.lines, chainIntact: chain.ok, byOutcome: entries.reduce((m: Record<string, number>, e) => ((m[e.outcome] = (m[e.outcome] ?? 0) + 1), m), {}), actions: [...new Set(entries.map((e) => e.action))].sort(), records: { customerA: created.customerA, salesOrderA: created.soA } };
     writeFileSync(path.join(process.env.ADAPTER_EVIDENCE_DIR, "adapter-audit-summary.json"), JSON.stringify(summary, null, 1) + "\n");
   }
 });
@@ -313,10 +312,7 @@ test("T18 durable outbox: event accepted while the subscriber is down survives a
   assert.equal((await h.call("POST", "/erp/v1/webhooks/tenant-a", { raw: body, headers: { "X-Frappe-Webhook-Signature": sig } })).json.duplicate, true, "dedupe survives restart");
   h.subscriberStatus = 204; // receiver back
 
-  const ok = await waitFor(() => {
-    const entries = readFileSync(h.auditPath, "utf8").trim().split("\n").map((l) => JSON.parse(l));
-    return entries.find((e) => e.action === "event.deliver" && e.requestId === id && e.outcome === "ok");
-  }, 15000, 200);
+  const ok = await waitFor(async () => (await h.audit()).entries.find((e) => e.action === "event.deliver" && e.requestId === id && e.outcome === "ok"), 15000, 200);
   assert.ok(ok, "delivered after restart once the subscriber was back");
   assert.ok(attemptsFor() > beforeRestart);
   const last = h.received.filter((x) => JSON.parse(x.body).id === id).at(-1)!;
@@ -324,18 +320,18 @@ test("T18 durable outbox: event accepted while the subscriber is down survives a
   assert.equal((await h.app.events.stats()).pending, 0, "nothing left pending");
   const feed = await h.call("GET", "/erp/v1/events", { token: A() });
   assert.ok(feed.json.data.some((e: any) => e.id === id), "pull API still lists the event after restart");
-  assert.equal(verifyAuditChain(h.auditPath).ok, true, "audit chain intact across the restart");
+  assert.equal((await h.audit()).ok, true, "audit chain intact across the restart");
 });
 
 test("T19 dead event replay: refused by the subscriber, replayed with the operator tool, delivered once with the same ID", async () => {
   const body = JSON.stringify({ event: "customer.updated", doctype: "Customer", name: `Replay ${RUN}`, modified: "2026-12-20 00:00:00", mymark_ref: "" });
   const sig = createHmac("sha256", readFileSync(path.join(SECRETS, "tenant-a-webhook-secret"), "utf8").trim()).update(body).digest("base64");
-  const audit = () => readFileSync(h.auditPath, "utf8").trim().split("\n").map((l) => JSON.parse(l));
+  const audit = async () => (await h.audit()).entries;
   h.subscriberStatus = 400; // MyCuRe refuses the event (a bug on its side)
   const r = await h.call("POST", "/erp/v1/webhooks/tenant-a", { raw: body, headers: { "X-Frappe-Webhook-Signature": sig } });
   assert.equal(r.status, 202);
   const id = r.json.eventId as string;
-  assert.ok(await waitFor(() => audit().find((e) => e.action === "event.deliver" && e.requestId === id && /gave up: rejected by subscriber/.test(e.detail ?? "")), 10000, 200), "delivery went dead");
+  assert.ok(await waitFor(async () => (await audit()).find((e) => e.action === "event.deliver" && e.requestId === id && /gave up: rejected by subscriber/.test(e.detail ?? "")), 10000, 200), "delivery went dead");
   h.subscriberStatus = 204; // MyCuRe fixed
 
   const tool = (...args: string[]) =>
@@ -346,7 +342,7 @@ test("T19 dead event replay: refused by the subscriber, replayed with the operat
   assert.match(tool("replay", "--event", id, "--operator", "it-operator", "--reason", "MyCuRe fix deployed"), /^DRY RUN: 1 delivery would be replayed/m);
   assert.match(tool("replay", "--event", id, "--operator", "it-operator", "--reason", "MyCuRe fix deployed", "--yes"), /^1 delivery replayed; a running adapter copy will send them now\./m);
 
-  assert.ok(await waitFor(() => audit().find((e) => e.action === "event.deliver" && e.requestId === id && e.outcome === "ok"), 10000, 200), "delivered after the replay");
+  assert.ok(await waitFor(async () => (await audit()).find((e) => e.action === "event.deliver" && e.requestId === id && e.outcome === "ok"), 10000, 200), "delivered after the replay");
   await h.app.events.drain();
   const hits = h.received.filter((x) => JSON.parse(x.body).id === id);
   assert.equal(hits.length, 2, "one refused attempt, one successful delivery after the replay");

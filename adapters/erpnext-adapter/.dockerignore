@@ -6,3 +6,4 @@
 !src/
 !src/**
 !scripts/outbox.ts
+!scripts/audit.ts

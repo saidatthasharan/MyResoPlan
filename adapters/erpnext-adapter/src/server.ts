@@ -8,7 +8,7 @@ import { AdapterError, errorBody } from "./errors.ts";
 import { AuthError, verifyServiceToken, type VerifiedToken } from "./auth.ts";
 import { hostname } from "node:os";
 import { openStore, type AdapterStore } from "./store.ts";
-import { AuditLog } from "./audit.ts";
+import { AuditLog, fallbackPathFor, StoreAuditLog, type AuditSink } from "./audit.ts";
 import { ErpClient } from "./erp.ts";
 import { Domain, ListQuery, CustomerCreate, SalesOrderCreate, ErpName, IdempotencyKey } from "./domain.ts";
 import { ReportRunner, publicRun } from "./reports.ts";
@@ -83,6 +83,7 @@ export interface AdapterApp {
   events: EventHub;
   reports: ReportRunner;
   store: AdapterStore;
+  audit: AuditSink;
   instanceId: string;
   close(): Promise<void>;
 }
@@ -97,9 +98,9 @@ export function openAdapterStore(cfg: AdapterConfig, instanceId: string): Promis
 }
 
 export async function createAdapter(cfg: AdapterConfig): Promise<AdapterApp> {
-  const audit = new AuditLog(cfg.auditLogPath);
   const instanceId = cfg.instanceId ?? `${hostname()}-${process.pid}`;
   const store = await openAdapterStore(cfg, instanceId);
+  const audit: AuditSink = cfg.audit.sink === "store" ? new StoreAuditLog(store, instanceId, fallbackPathFor(cfg.auditLogPath)) : new AuditLog(cfg.auditLogPath);
   const reports = new ReportRunner(store);
 
   // Secrets are resolved once at start-up from the secrets directory; values live only in memory.
@@ -289,11 +290,13 @@ export async function createAdapter(cfg: AdapterConfig): Promise<AdapterApp> {
     events,
     reports,
     store,
+    audit,
     instanceId,
     async close() {
       await new Promise<void>((r) => server.close(() => r()));
       await reports.drain();
       await events.close();
+      await audit.flush();
       await store.close();
       for (const e of erps.values()) e.close();
     },

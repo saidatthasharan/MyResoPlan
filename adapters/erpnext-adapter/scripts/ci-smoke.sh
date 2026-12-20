@@ -23,7 +23,7 @@ echo "== 2. image contents"
 cid="$(docker create "$IMAGE")"
 docker export "$cid" | tar -t > "$WORK/files.txt"
 docker rm "$cid" >/dev/null
-for f in app/src/main.ts app/scripts/outbox.ts app/node_modules/pg/package.json app/node_modules/zod/package.json app/package-lock.json; do
+for f in app/src/main.ts app/scripts/outbox.ts app/scripts/audit.ts app/node_modules/pg/package.json app/node_modules/zod/package.json app/package-lock.json; do
   grep -qx "$f" "$WORK/files.txt" || fail "missing $f"
 done
 if grep -E '^app/(test|config)/|^app/\.env|\.key$|\.pem$|\.sqlite|^app/node_modules/(typescript|@types)/.+' "$WORK/files.txt" | grep -v '^etc/ssl/' > "$WORK/bad.txt"; then
@@ -38,10 +38,10 @@ for t in a b; do
   head -c 24 /dev/urandom | od -An -tx1 | tr -d ' \n' > "$WORK/secrets/tenant-$t-webhook-secret"
 done
 head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n' > "$WORK/secrets/client-smoke.key"
-write_config() { # $1 = store JSON
+write_config() { # $1 = store JSON, $2 = audit sink (default file)
   cat > "$WORK/config/adapter.json" <<JSON
 { "listen": { "host": "127.0.0.1", "port": $PORT }, "secretsDir": "/run/secrets/mymark-adapter", "auditLogPath": "/data/audit.jsonl",
-  "store": $1, "rateLimit": {},
+  "store": $1, "audit": { "sink": "${2:-file}" }, "rateLimit": {},
   "tenants": {
     "tenant-a": { "baseUrl": "https://tenant-a.invalid", "company": "A", "credentialsRef": "file:tenant-a-erp-api.json", "webhookSecretRef": "file:tenant-a-webhook-secret" },
     "tenant-b": { "baseUrl": "https://tenant-b.invalid", "company": "B", "credentialsRef": "file:tenant-b-erp-api.json", "webhookSecretRef": "file:tenant-b-webhook-secret" } },
@@ -75,18 +75,24 @@ echo "write to /app: refused (EROFS)"
 echo "unauthenticated /erp/v1/events: 401"
 node_in scripts/outbox.ts list-dead | tail -1 | grep -qx '0 dead deliveries' || fail "operator tool did not run"
 echo "operator tool: '0 dead deliveries'"
-docker logs "$NAME" 2>&1 | grep -q '(sqlite store) listening' || fail "start-up line missing"
+docker logs "$NAME" 2>&1 | grep -q '(sqlite store, file audit) listening' || fail "start-up line missing"
+node_in scripts/audit.ts verify | tail -1 | grep -qx '1 chains intact' || fail "audit verify failed on the file sink"
+echo "audit verify (file sink): '1 chains intact'"
 docker rm -f "$NAME" >/dev/null
 
 if [ -n "$PG_URL" ]; then
   echo "== 4. Postgres store"
   printf '%s' "$PG_URL" > "$WORK/secrets/adapter-postgres-url"
-  write_config '{ "kind": "postgres", "urlRef": "file:adapter-postgres-url", "poolMax": 2 }'
+  write_config '{ "kind": "postgres", "urlRef": "file:adapter-postgres-url", "poolMax": 2 }' store
   start
   echo "/health: 200"
-  docker logs "$NAME" 2>&1 | grep -q '(postgres store) listening' || fail "did not start on the Postgres store"
+  docker logs "$NAME" 2>&1 | grep -q '(postgres store, store audit) listening' || fail "did not start on the Postgres store"
   node_in scripts/outbox.ts list-dead | tail -1 | grep -qx '0 dead deliveries' || fail "operator tool did not run against Postgres"
   echo "operator tool against Postgres: '0 dead deliveries'"
+  curl -s -o /dev/null "http://127.0.0.1:$PORT/erp/v1/events"   # a refused request writes one audit record
+  sleep 1
+  node_in scripts/audit.ts verify | tail -1 | grep -Eqx '[1-9][0-9]* chains intact' || fail "audit verify failed on the store sink"
+  echo "audit verify (store sink, Postgres): intact"
   if docker logs "$NAME" 2>&1 | grep -qF "$PG_URL"; then fail "database URL appeared in the logs"; fi
   docker rm -f "$NAME" >/dev/null
 fi

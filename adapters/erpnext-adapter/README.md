@@ -18,7 +18,8 @@ Original contract: [`../../docs/phase-2/architecture.md`](../../docs/phase-2/arc
 | `src/domain.ts` | Customers, items, sales orders, invoices, AR summary |
 | `src/reports.ts` | Async report runs (ERPNext prepared reports) |
 | `src/webhooks.ts` | Inbound signature check, de-duplication, signed outbound events |
-| `src/audit.ts` | Hash-chained audit log |
+| `src/audit.ts` | Hash-chained audit log: file sink or store sink (G8), and chain checks |
+| `scripts/audit.ts` | Operator tool: `npm run audit -- verify` / `heads` |
 | `src/config.ts` | Tenant registry and secret references |
 | `config/adapter.example.json` | Example config. It holds secret **references** only. |
 | `scripts/provision_tenant.py` | One-time per-tenant ERPNext setup, done through the REST API |
@@ -91,7 +92,7 @@ Postgres rules:
 - `urlRef` is a secret ref (`file:` or `env:`) to a `postgres://user:password@host:port/db` URL. Never put the URL in the config file.
 - Outside one machine, set `caFile` so the connection uses TLS and the server certificate is verified.
 - The schema is created or upgraded at start-up. Copies starting together take turns (an advisory lock).
-- Give each copy its own `instanceId` (default: hostname-pid) and its own `auditLogPath` (one audit chain per copy; central audit is gap G8).
+- Give each copy its own `instanceId` (default: hostname-pid). With `"audit": { "sink": "store" }` all copies write to one central audit table, one chain per `instanceId` (see "Audit trail" below).
 - Keep the copies' clocks in sync (NTP). Retry times and leases use each copy's clock.
 - Example: `config/adapter.postgres.example.json`.
 
@@ -148,6 +149,36 @@ Rules built into the tool:
 - `purge-dead --before <date>` deletes dead rows that were dealt with another way. It is recorded like a replay.
 - The tool never prints secrets or the database URL.
 - A replay only resends events the adapter received. Events ERPNext could not send to the adapter (for example, while the adapter was down) are in ERPNext's Webhook Request Log; reconciling those is a separate item.
+
+## Audit trail (`audit`, `npm run audit`)
+
+Every request and every event delivery writes one audit record: who, which tenant, what action, which record,
+outcome, status and latency. Never tokens, secrets or request bodies. Each record holds the SHA-256 of the record
+before it, so an edited or deleted record breaks the chain.
+
+| `audit.sink` | Where records go | Use it for |
+|---|---|---|
+| `file` (default) | JSON lines in `auditLogPath`, one chain per copy | One copy; unchanged behaviour |
+| `store` | Table `audit_log` in the adapter's store. On Postgres every copy writes to the same table, one chain per `instanceId` | Several copies (central audit, gap G8) |
+
+With the store sink:
+- The database refuses UPDATE and DELETE on `audit_log` (and TRUNCATE on Postgres), through a trigger and revoked rights.
+- **Limit:** the adapter's own database role owns the table, so it could still undo that protection. The chain check and the recorded heads below detect a rewrite; preventing one needs a separate table-owner role (open decision AD-3).
+- If a write to the store fails, the record goes to `<auditLogPath>.fallback` in the file format, the request still completes, and an error is logged. On the next start the adapter warns while that file holds records.
+- Records are never pruned.
+
+Operator commands (exit code 0 = intact, 1 = broken, 2 = usage or set-up error):
+
+```bash
+ADAPTER_CONFIG=/etc/mymark-adapter/adapter.json npm run audit -- verify            # every chain
+ADAPTER_CONFIG=/etc/mymark-adapter/adapter.json npm run audit -- verify --chain copy-1
+ADAPTER_CONFIG=/etc/mymark-adapter/adapter.json npm run audit -- heads --json      # latest seq + hash per chain
+npm run audit -- verify --file /var/log/mymark-adapter/audit.jsonl.fallback        # any audit file
+```
+
+Run `verify` on a schedule (for example daily), and copy the `heads` output somewhere the adapter cannot write,
+such as a ticket or another system. A later rewrite of the whole table then no longer matches the recorded heads.
+In the container image: `docker run ... <image> scripts/audit.ts verify`.
 
 ## CI and container image
 

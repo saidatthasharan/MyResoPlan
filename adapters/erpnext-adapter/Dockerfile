@@ -29,7 +29,7 @@ WORKDIR /app
 COPY --from=deps /app/node_modules ./node_modules
 COPY package.json package-lock.json ./
 COPY src ./src
-COPY scripts/outbox.ts ./scripts/outbox.ts
+COPY scripts/outbox.ts scripts/audit.ts ./scripts/
 # The adapter runs TypeScript directly and needs node:sqlite: refuse to build on a Node older than 22.18.
 RUN ["/nodejs/bin/node", "-e", "const [a,b]=process.versions.node.split('.').map(Number); if (a<22||(a===22&&b<18)) { console.error('Node >= 22.18 required, got '+process.version); process.exit(1) }"]
 ENV NODE_ENV=production \
@@ -37,6 +37,6 @@ ENV NODE_ENV=production \
 USER 65532:65532
 EXPOSE 8790
 # Config at /config (read-only), secrets at /run/secrets/mymark-adapter (read-only), SQLite state and audit log
-# on a volume (e.g. /data). Operator tool: docker run <image> scripts/outbox.ts list-dead
+# on a volume (e.g. /data). Operator tools: docker run <image> scripts/outbox.ts list-dead, or scripts/audit.ts verify
 ENTRYPOINT ["/nodejs/bin/node", "--disable-warning=ExperimentalWarning"]
 CMD ["src/main.ts"]

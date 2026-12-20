@@ -12,6 +12,7 @@ import type { AddressInfo } from "node:net";
 import { ConfigSchema, type AdapterConfig } from "../../src/config.ts";
 import { freshPgUrl } from "../helpers/stores.ts";
 import { createAdapter, type AdapterApp } from "../../src/server.ts";
+import { verifyAuditChain, verifyStoreChains } from "../../src/audit.ts";
 import { signServiceToken } from "../../src/auth.ts";
 
 export const SECRETS = process.env.MYMARK_ADAPTER_SECRETS ?? "/root/.mymark-poc/adapter";
@@ -41,10 +42,42 @@ export interface Harness {
   restart(): Promise<void>;
   base: string;
   auditPath: string;
+  /** The audit trail from the configured sink (file or store). */
+  audit(): Promise<AuditView>;
   received: Received[];
   token(client: string, tenant: string, scope?: string, ttl?: number): string;
   call(method: string, p: string, opts?: { token?: string; body?: unknown; headers?: Record<string, string>; raw?: string }): Promise<{ status: number; headers: http.IncomingHttpHeaders; json: any; text: string }>;
   stop(): Promise<void>;
+}
+
+/** Which audit sink the live suites use: ADAPTER_TEST_AUDIT=store (default, G8) or file. */
+export const TEST_AUDIT = (process.env.ADAPTER_TEST_AUDIT ?? "store") as "file" | "store";
+
+export interface AuditView {
+  ok: boolean;
+  records: number;
+  entries: any[];
+  /** Every stored record as text, for "no secrets in the audit" checks. */
+  text: string;
+}
+
+/** Reads the audit trail of one adapter copy from its configured sink (after waiting for writes in flight). */
+export async function readAudit(app: AdapterApp, auditLogPath: string, chain = app.instanceId): Promise<AuditView> {
+  await app.audit.flush();
+  if (app.audit.kind === "file") {
+    const text = existsSync(auditLogPath) ? readFileSync(auditLogPath, "utf8") : "";
+    const v = verifyAuditChain(auditLogPath);
+    return { ok: v.ok, records: v.lines, entries: text.trim().split("\n").filter(Boolean).map((l) => JSON.parse(l)), text };
+  }
+  const [check] = await verifyStoreChains(app.store, chain);
+  const records: string[] = [];
+  for (let after = 0; ; ) {
+    const rows = await app.store.auditRead(chain, after, 1000);
+    if (!rows.length) break;
+    records.push(...rows.map((r) => r.record));
+    after = rows.at(-1)!.seq;
+  }
+  return { ok: Boolean(check?.ok), records: records.length, entries: records.map((r) => JSON.parse(r)), text: records.join("\n") };
 }
 
 /** Which store the live suite runs on: ADAPTER_TEST_STORE=sqlite (default) or postgres. */
@@ -105,6 +138,7 @@ export async function startHarness(opts: { store?: "sqlite" | "postgres" } = {})
     listen: { host: "127.0.0.1", port: PORT },
     secretsDir: SECRETS,
     auditLogPath: auditPath,
+    audit: { sink: TEST_AUDIT },
     store: await testStoreConfig(opts.store ?? TEST_STORE, dir),
     outbox: { pollMs: 200, retryBaseMs: 200, maxBackoffMs: 1000, maxAttempts: 50 },
     rateLimit: { capacity: 40, refillPerSec: 1 },
@@ -150,6 +184,7 @@ export async function startHarness(opts: { store?: "sqlite" | "postgres" } = {})
     },
     base,
     auditPath,
+    audit: () => readAudit(app, auditPath),
     received,
     token(client, tenantId, scope = ALL_SCOPES.join(" "), ttl = 120) {
       return signServiceToken(secretFor[client] as string, client.split(":")[0] as string, { aud: "mymark-erp-adapter", tenant_id: tenantId, scope, sub: "it-user-1" }, ttl);

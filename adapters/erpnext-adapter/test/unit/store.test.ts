@@ -191,7 +191,7 @@ for (const b of BACKENDS) {
 
 const pgBackend = BACKENDS.find((x) => x.name === "postgres")!;
 
-test("[postgres] S10 a G1 database (schema 1) upgrades to schema 2; its data is kept", { skip: pgBackend.skip }, async () => {
+test("[postgres] S10 a G1 database (schema 1) upgrades to the latest schema; its data is kept", { skip: pgBackend.skip }, async () => {
   const loc = await pgBackend.location();
   if (loc.kind !== "postgres") throw new Error("unreachable");
   const c = new pg.Client({ connectionString: loc.url });
@@ -201,7 +201,7 @@ test("[postgres] S10 a G1 database (schema 1) upgrades to schema 2; its data is 
   await c.query("INSERT INTO events VALUES (1, 'ev-g1', 'tenant-a', 'erp.customer.created', '2026-12-20T00:00:00Z', '{\"erpDoctype\":\"Customer\",\"erpName\":\"X\",\"mymarkRef\":null}', 'fp-g1', 1)");
   await c.query(`INSERT INTO outbox (event_id, subscriber_url, status, attempts, next_attempt_ms, last_error, updated_ms) VALUES ('ev-g1', '${URL_A}', 'dead', 12, 1, 'HTTP 503', 1)`);
   const s = await openStore(loc);
-  assert.deepEqual((await c.query("SELECT version FROM adapter_schema")).rows, [{ version: 2 }]);
+  assert.deepEqual((await c.query("SELECT version FROM adapter_schema")).rows, [{ version: MIGRATIONS.length }]);
   await c.end();
   const [d] = await s.outboxListDead({}, 10);
   assert.equal(d?.eventId, "ev-g1");
@@ -233,12 +233,12 @@ test("[postgres] S6 copies starting together migrate the schema once", { skip: p
   if (loc.kind !== "postgres") throw new Error("unreachable");
   const c = new pg.Client({ connectionString: loc.url });
   await c.connect();
-  assert.deepEqual((await c.query("SELECT version FROM adapter_schema")).rows, [{ version: 2 }]);
+  assert.deepEqual((await c.query("SELECT version FROM adapter_schema")).rows, [{ version: MIGRATIONS.length }]);
   await c.end();
   await Promise.all(stores.map((s) => s.close()));
 });
 
-test("[sqlite] S7 a G6 outbox file (schema v1) is upgraded in place (to v3); its pending delivery survives", async () => {
+test("[sqlite] S7 a G6 outbox file (schema v1) is upgraded in place (to v4); its pending delivery survives", async () => {
   const file = path.join(mkdtempSync(path.join(tmpdir(), "store-")), "outbox.sqlite");
   const old = new DatabaseSync(file);
   old.exec(`
@@ -253,7 +253,7 @@ test("[sqlite] S7 a G6 outbox file (schema v1) is upgraded in place (to v3); its
   old.close();
   const s = await openStore({ kind: "sqlite", path: file });
   const check = new DatabaseSync(file, { readOnly: true });
-  assert.equal((check.prepare("PRAGMA user_version").get() as { user_version: number }).user_version, 3);
+  assert.equal((check.prepare("PRAGMA user_version").get() as { user_version: number }).user_version, 4);
   check.close();
   const [d] = await s.outboxClaim("me", 2, 60000, [URL_A], 10);
   assert.equal(d?.event.id, "ev-g6");

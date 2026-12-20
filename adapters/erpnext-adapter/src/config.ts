@@ -47,7 +47,13 @@ export const ConfigSchema = z.strictObject({
   audience: z.string().min(1).default("mymark-erp-adapter"),
   maxTokenTtlSec: z.number().int().min(30).max(3600).default(300),
   secretsDir: z.string().min(1),
+  /** The audit file (file sink), or the base name of the fallback file "<auditLogPath>.fallback" (store sink). */
   auditLogPath: z.string().min(1),
+  /**
+   * Audit sink (G8). file: one JSON-lines file per copy (default, unchanged behaviour). store: rows in the store's
+   * append-only audit_log table; on Postgres all copies write to one central table, one chain per instanceId.
+   */
+  audit: z.strictObject({ sink: z.enum(["file", "store"]).default("file") }).prefault({}),
   /**
    * Shared state (G1): report runs, events, outbox, dedupe and, for postgres, rate limits.
    * sqlite: one adapter copy per file. postgres: any number of copies; the database belongs to the adapter alone.

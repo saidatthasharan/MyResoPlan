@@ -5,15 +5,16 @@ import { after, before, test } from "node:test";
 import assert from "node:assert/strict";
 import http from "node:http";
 import { createHmac, timingSafeEqual } from "node:crypto";
-import { mkdtempSync, readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import type { AddressInfo } from "node:net";
 import { ConfigSchema, type AdapterConfig } from "../../src/config.ts";
 import { createAdapter, type AdapterApp } from "../../src/server.ts";
 import { signServiceToken } from "../../src/auth.ts";
-import { verifyAuditChain } from "../../src/audit.ts";
-import { ALL_SCOPES, SECRETS, tenantConfig, testStoreConfig, waitFor, sleep } from "./harness.ts";
+import { verifyStoreChains } from "../../src/audit.ts";
+import { ALL_SCOPES, SECRETS, readAudit, tenantConfig, testStoreConfig, waitFor, sleep } from "./harness.ts";
 import { PG_URL, dropTestSchemas } from "../helpers/stores.ts";
 
 const skip = PG_URL ? false : "no Postgres test database";
@@ -77,7 +78,8 @@ before(async () => {
     ConfigSchema.parse({
       listen: { host: "127.0.0.1", port },
       secretsDir: SECRETS,
-      auditLogPath: path.join(dir, `audit-${name}.jsonl`), // one audit file per copy (central audit is G8)
+      auditLogPath: path.join(dir, `audit-${name}.jsonl`), // only the fallback file is used: audit goes to the store
+      audit: { sink: "store" }, // G8: both copies write to one central audit table, one chain each
       store,
       instanceId: `copy-${name}`,
       outbox: { pollMs: 200, retryBaseMs: 200, maxBackoffMs: 1000, maxAttempts: 50 },
@@ -181,10 +183,26 @@ test("M5 copy A stops with undelivered events (subscriber down); copy B delivers
   sub.status = 204;
   assert.ok(await waitFor(() => ids.every((id) => deliveredOk(id) === 1) || undefined, 15000, 200), "copy B delivered copy A's backlog");
   assert.equal((await B!.events.stats()).pending, 0);
-  const auditB = readFileSync(cfgB.auditLogPath, "utf8").trim().split("\n").map((l) => JSON.parse(l));
+  const auditB = (await readAudit(B!, cfgB.auditLogPath)).entries;
   assert.ok(ids.every((id) => auditB.some((e) => e.action === "event.deliver" && e.requestId === id && e.outcome === "ok")), "copy B audited the deliveries");
 });
 
-test("M6 each copy's audit chain is intact", { skip }, async () => {
-  for (const c of [cfgA, cfgB]) assert.equal(verifyAuditChain(c.auditLogPath).ok, true, c.auditLogPath);
+test("M6 each copy's audit chain is intact (read through copy B, after copy A has stopped)", { skip }, async () => {
+  await B!.audit.flush();
+  for (const chain of ["copy-A", "copy-B"]) {
+    const [c] = await verifyStoreChains(B!.store, chain);
+    assert.equal(c?.ok, true, `${chain}: ${c?.problem}`);
+    assert.ok((c?.records ?? 0) > 0, `${chain} has records`);
+  }
+});
+
+test("M8 central audit: one operator check over the shared table reports both copies' chains intact", { skip }, async () => {
+  await B!.audit.flush();
+  const cfgFile = path.join(path.dirname(cfgB.auditLogPath), "adapter-b.json");
+  writeFileSync(cfgFile, JSON.stringify(cfgB), { mode: 0o600 }); // secret refs only; the URL stays in the env var
+  const out = execFileSync(process.execPath, ["--disable-warning=ExperimentalWarning", "scripts/audit.ts", "verify", "--json"], { cwd: path.resolve(import.meta.dirname, "../.."), env: { ...process.env, ADAPTER_CONFIG: cfgFile }, encoding: "utf8" });
+  const r = JSON.parse(out) as { ok: boolean; chains: { chain: string; ok: boolean; records: number }[] };
+  assert.equal(r.ok, true);
+  assert.deepEqual(r.chains.map((c) => [c.chain, c.ok]), [["copy-A", true], ["copy-B", true]]);
+  assert.ok(!out.includes("postgres://"), "no database URL in the output");
 });

@@ -5,6 +5,7 @@
   "secretsDir": "/root/.mymark-poc/adapter",
   "auditLogPath": "/var/log/mymark-adapter/audit-copy-1.jsonl",
   "instanceId": "copy-1",
+  "audit": { "sink": "store" },
   "store": { "kind": "postgres", "urlRef": "file:adapter-postgres-url", "poolMax": 10 },
   "outbox": { "pollMs": 1000, "retryBaseMs": 1000, "maxBackoffMs": 300000, "maxAttempts": 12, "retentionDays": 7 },
   "rateLimit": { "capacity": 60, "refillPerSec": 1 },
