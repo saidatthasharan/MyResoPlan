@@ -38,9 +38,9 @@ Evidence for these results: `poc/evidence/phase-7/regression-after-adapter.txt`.
 |---|---|---|
 | B1 | **Both repositories are PUBLIC.** Re-checked 2026-12-19: anonymous requests return 200. This session cannot change visibility. | Repository owner |
 | B2 | Restrict the Firebase/GCP key committed in MyMark_CRM's `firebase-applet-config.json` (audit finding C-05). | Repository owner |
-| B3 | MyMark_CRM merge order: first merge `feat/workspace-invitations` into `main` (decision D1), then PR #7 (`claude/mycure-erp-adapter-integration`, now including R1 and R2). PR #7 is not merged. | Repository owner |
+| B3 | MyMark_CRM merge order: first merge `feat/workspace-invitations` into `main` (decision D1), then PR #7 (`claude/mycure-erp-adapter-integration`, now including R1 and R2), then PR #8 (`claude/crm-security-c03-c04`, C-03/C-04, stacked on #7). Neither is merged. | Repository owner |
 | B4 | Confirm that MyCuRe's target is the CRM repository's product blueprint (decision D5). | Repository owner |
-| B5 | Before production: a load balancer in front of the adapter copies, and enabling image publishing once B1 is resolved. CI and the container image are done (`phase-7/09-ci-container-plan.md` §13). Central audit (G8) is done, and CRM fixes C-03/C-04 are on branch `claude/crm-security-c03-c04`, which is not merged (`phase-7/10-audit-and-crm-security-plan.md` §11). Still open: your browser check of Google sign-in before the CSP is enforced; AD-3 (separate audit table owner); an off-host audit copy. | Next phase, once approved |
+| B5 | Before production: a load balancer in front of the adapter copies, and enabling image publishing once B1 is resolved. CI and the container image are done (`phase-7/09-ci-container-plan.md` §13). Central audit (G8) is done, and CRM fixes C-03/C-04 are in MyMark_CRM PR #8 (`claude/crm-security-c03-c04`), not merged (`phase-7/10-audit-and-crm-security-plan.md` §11). Still open: your browser check of Google sign-in before the CSP is enforced; AD-3 (separate audit table owner); an off-host audit copy. | Next phase, once approved |
 
 ## Rules carried forward
 
