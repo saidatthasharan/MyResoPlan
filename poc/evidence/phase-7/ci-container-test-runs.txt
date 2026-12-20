@@ -1,0 +1,77 @@
+CI and container image (CI-1 to CI-4): evidence. Run 2026-12-20 UTC.
+Distinguishes runs on GitHub Actions (independent, links below) from runs in this container.
+
+== A. GitHub Actions: commit a5bfbbd (first push), run https://github.com/saidatthasharan/MyResoPlan/actions/runs/50577194706
+typecheck-and-unit-sqlite: success | unit-postgres: success | security: success | image: FAILURE
+image job: build OK, smoke test 'SMOKE OK', then the Trivy gate failed the Debian 12 distroless base:
+  Total: 8 (HIGH: 7, CRITICAL: 1), all fixable, all OS packages: libc6 2.36-9+deb12u13 (CVE-2026-136270),
+  libssl3 3.0.18-1~deb12u2 (CVE-2026-31789 CRITICAL; CVE-2026-28387/28388/28389/28390, CVE-2026-45447, CVE-2026-84782). No npm package findings.
+Fix: runtime stage moved to gcr.io/distroless/nodejs22-debian13 (digest-pinned): glibc 2.41-12+deb13u6, libssl3t64 3.5.10-1~deb13u1, Node 22.24.0.
+
+== B. GitHub Actions: commit fbe71f4, run https://github.com/saidatthasharan/MyResoPlan/actions/runs/50577467170 : ALL JOBS SUCCESS
+[typecheck-and-unit-sqlite] https://github.com/saidatthasharan/MyResoPlan/actions/runs/50577467170/job/156062960586
+  # tests 55
+  # pass 33
+  # fail 0
+  # skipped 22
+  (the 22 skipped are the Postgres variants; they run in the next job)
+[unit-postgres] https://github.com/saidatthasharan/MyResoPlan/actions/runs/50577467170/job/156062960909
+  # tests 55
+  # pass 55
+  # fail 0
+  # skipped 0
+[security] https://github.com/saidatthasharan/MyResoPlan/actions/runs/50577467170/job/156062960862
+  /home/runner/work/_temp/gitleaks.tgz: OK
+  3:48AM INF no leaks found
+  found 0 vulnerabilities
+  licence check: 15 runtime packages, 0 outside the allowlist (MIT, ISC, BSD-2-Clause, BSD-3-Clause, Apache-2.0, 0BSD)
+[image] https://github.com/saidatthasharan/MyResoPlan/actions/runs/50577467170/job/156063086437
+  id=sha256:e5529b549d29bd474b46fcc4d275af589232d696c39ff8fef1cf68d4bdd66e78 size=159337029 created=2026-12-20T03:48:07Z
+  user: 65532:65532
+  app files: 1060; no tests, configs, keys, state files or dev packages
+  /health: 200
+  process uid: 65532
+  write to /app: refused (EROFS)
+  unauthenticated /erp/v1/events: 401
+  operator tool: '0 dead deliveries'
+  /health: 200
+  operator tool against Postgres: '0 dead deliveries'
+  SMOKE OK: myresoplan-erpnext-adapter:ci
+  Trivy (v0.77.0, HIGH/CRITICAL, fixable): debian 13.8 base 0, every npm package 0.
+CI Postgres password: masked (***) in logs; 0 occurrences of the generated value in any downloaded job log.
+
+== C. This container (Docker 29.9.3 started here; builds need the session proxy CA, passed as the optional build secret)
+Distroless Debian 12 image Node: v22.22.0, user 65532, node:sqlite OK; Debian 13 image Node: v22.24.0.
+Unit tests with an EMPTY secrets folder, no database: 55 tests, 33 pass, 0 fail, 22 skipped.
+Same with MYMARK_REQUIRE_PG=1 and no database: the run fails (error 'MYMARK_REQUIRE_PG=1 but no Postgres test database is configured').
+Same with the test database (URL via env only): 55/55 pass, 0 skipped. (A first attempt with the database down failed loudly, 21 failures, no skips.)
+Smoke test, Debian 13 image, SQLite + Postgres:
+  == 1. image metadata
+  user: 65532:65532
+  == 2. image contents
+  app files: 1060; no tests, configs, keys, state files or dev packages
+  == 3. SQLite store, read-only root filesystem, all capabilities dropped
+  /health: 200
+  process uid: 65532
+  write to /app: refused (EROFS)
+  unauthenticated /erp/v1/events: 401
+  operator tool: '0 dead deliveries'
+  == 4. Postgres store
+  /health: 200
+  operator tool against Postgres: '0 dead deliveries'
+  SMOKE OK: myresoplan-erpnext-adapter:d13
+Negative smoke test: an image with a planted /app/config/fake.key -> exit 1, 'SMOKE FAIL: unexpected files in image: app/config/ app/config/fake.key'.
+gitleaks 8.30.1 full history (33 commits) with .gitleaksignore: no leaks found. Without it: the 7 findings already reviewed in the P0 audit.
+Negative gitleaks test (throw-away local clone, planted fake token, never pushed): exit 1.
+Licence check: 15 runtime packages, 0 outside the allowlist. actionlint v1.7.12 on both workflows: no findings (shellcheck not installed, so shell checks were skipped).
+Reproducibility: two --no-cache builds on the same builder, provenance off: identical image ID sha256:f92d0b55... (Debian 12 build).
+  With provenance on: identical filesystem layers, different IDs (the attestation holds build metadata).
+  Local rebuild with CI's exact inputs: ID differs from CI's (sha256:4d552dbf... vs sha256:e5529b54...): different BuildKit setup and image store. Not a gate (plan §3).
+Local Trivy scan: NOT RUN. The vulnerability database host (pkg-containers.githubusercontent.com) is blocked by this session's network policy; the scan ran in CI (A, B).
+
+== D. Release workflow guard (acceptance criterion 6): NOT RUN
+Pushing a tag from this session is refused by GitHub (HTTP 403); branch pushes work. To run it, the owner pushes a test tag, e.g.:
+  git tag adapter-v0.0.0-guard-test && git push origin adapter-v0.0.0-guard-test
+Expected: the CI jobs rerun, then 'guard' fails with 'Publishing refused: the repository is public (open item B1)', and 'publish' is skipped. Then delete the tag.
+
+Not rerun: adapter live suites and the MyCuRe suite (no adapter source change; only tests helper, scripts, Dockerfile and workflows).

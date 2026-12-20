@@ -40,7 +40,7 @@ Evidence for these results: `poc/evidence/phase-7/regression-after-adapter.txt`.
 | B2 | Restrict the Firebase/GCP key committed in MyMark_CRM's `firebase-applet-config.json` (audit finding C-05). | Repository owner |
 | B3 | MyMark_CRM merge order: first merge `feat/workspace-invitations` into `main` (decision D1), then PR #7 (`claude/mycure-erp-adapter-integration`, now including R1 and R2). PR #7 is not merged. | Repository owner |
 | B4 | Confirm that MyCuRe's target is the CRM repository's product blueprint (decision D5). | Repository owner |
-| B5 | Before production: a load balancer in front of the adapter copies, central audit (G8), and CI plus a container image for the adapter (plan awaiting approval: `phase-7/09-ci-container-plan.md`). The CRM also needs fixes for audit findings C-03 and C-04. | Next phase, once approved |
+| B5 | Before production: a load balancer in front of the adapter copies, central audit (G8), and enabling image publishing once B1 is resolved. CI and the container image are done (`phase-7/09-ci-container-plan.md` §13). The CRM also needs fixes for audit findings C-03 and C-04. | Next phase, once approved |
 
 ## Rules carried forward
 

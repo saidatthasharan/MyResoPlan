@@ -148,3 +148,42 @@ Rules built into the tool:
 - `purge-dead --before <date>` deletes dead rows that were dealt with another way. It is recorded like a replay.
 - The tool never prints secrets or the database URL.
 - A replay only resends events the adapter received. Events ERPNext could not send to the adapter (for example, while the adapter was down) are in ERPNext's Webhook Request Log; reconciling those is a separate item.
+
+## CI and container image
+
+**CI** (`.github/workflows/adapter-ci.yml`) runs on pull requests and on pushes to `main` that touch the adapter. Its jobs:
+- typecheck and unit tests on SQLite;
+- the same unit tests on a throw-away Postgres 16, where any skipped test fails;
+- security: gitleaks over the full history, `npm audit` for runtime packages, and the licence allowlist (`npm run licenses`);
+- image: build, container smoke test (`scripts/ci-smoke.sh`) and a Trivy scan that fails on fixable high or critical CVEs.
+
+The workflow uses no repository secrets, and every action is pinned to a commit SHA.
+
+**Image** (`Dockerfile`):
+- distroless Node 22 on Debian 13, pinned by digest;
+- runs as non-root user 65532 and works with a read-only root filesystem;
+- contains only `src/`, `scripts/outbox.ts` and the runtime packages.
+
+To run the image, mount:
+- the config at `/config/adapter.json`, with `listen.host` set to `0.0.0.0` so the container is reachable;
+- the secrets at `/run/secrets/mymark-adapter`, with `secretsDir` pointing there;
+- a volume for the audit log and SQLite file, for example `/data`.
+
+Operator tool: `docker run … <image> scripts/outbox.ts list-dead`.
+
+Local build. Run the smoke test afterwards with `scripts/ci-smoke.sh myresoplan-erpnext-adapter:local`:
+
+```bash
+docker buildx build --output type=docker,name=myresoplan-erpnext-adapter:local .
+```
+
+Behind a TLS-inspecting proxy, add `--secret id=build_ca,src=<ca-file>`. It is used only for `npm ci` and is never stored in the image.
+
+**Release** (`.github/workflows/adapter-release.yml`): only for a tag `adapter-vX.Y.Z` on a commit already on `main`. It reruns all CI gates. Publishing to GitHub Container Registry, with an SBOM and provenance attached, is **refused** until all three of these hold:
+- the repository is private;
+- the repository variable `ADAPTER_PUBLISH_ENABLED` is `true`;
+- a reviewer approves in the `adapter-release` environment.
+
+Live ERPNext suites are not part of CI. Run them by hand before a release tag, and keep the evidence.
+
+`.gitleaksignore` lists the 7 findings already reviewed in the Phase 7 security audit, by exact fingerprint. Add entries only after a written review.

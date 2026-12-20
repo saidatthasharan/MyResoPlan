@@ -1,6 +1,6 @@
 # CI and container image for the ERP adapter (plan only, not built)
 
-Status: **plan, awaiting approval** (2026-12-20). Nothing in this document has been implemented. Nothing is deployed.
+Status: **approved and implemented 2026-12-20** (CI-D1 to CI-D5). Results: §13. Nothing is deployed and nothing is published. The text below is the plan as approved.
 
 Scope: `adapters/erpnext-adapter/` only. The adapter's architecture, code and tests stay as they are. Its runtime dependencies stay `pg` and `zod`.
 
@@ -181,3 +181,29 @@ Owner actions needed along the way:
 | CI-D3 | Image CVE scanner: Trivy via its GitHub Action, pinned by SHA | Yes; widely used, and runs only in CI |
 | CI-D4 | Publishing stays disabled until B1 is resolved and the package is private | Yes |
 | CI-D5 | Approve CI-1 to CI-4 (the essential items only) | Yes |
+
+## 13. Results (2026-12-20)
+
+Evidence: `poc/evidence/phase-7/ci-container-test-runs.txt`. CI on GitHub: run 50577467170, all 4 jobs green.
+
+| # | Acceptance criterion | Result |
+|---|---|---|
+| 1 | Jobs 1–4 run on GitHub and pass | **Met** (push to `main`, which runs the same workflow as a pull request). The first run (50577194706) failed in the image scan; see the deviation below. The second run passed. |
+| 2 | Postgres job: 55 tests, 0 skipped; a broken database fails, not skips | **Met.** On GitHub: 55/55, 0 skipped. Locally, `MYMARK_REQUIRE_PG=1` without a database fails the run, and a database that was down gave 21 failures and no skips. |
+| 3 | Secret scan fails on a planted fake secret and passes on `main` | **Met**, the failing case locally. It used a throw-away local clone that was never pushed, so no fake secret went to the public repository. On GitHub: no leaks found. |
+| 4 | Image: non-root, read-only root filesystem, `/health` 200, operator tool, no tests/configs/keys, no fixable high/critical CVEs | **Met** on GitHub and locally. A negative smoke test with a planted key file fails as intended. |
+| 5 | Size and digest recorded; two builds compared | **Met as reported.** The CI image is about 159 MB, ID `sha256:e5529b54…`. Two clean builds on the same builder are bit-identical. A local rebuild with CI's inputs has a different ID (different BuildKit setup), as the plan allowed. |
+| 6 | Release workflow stops at the guard on a test tag | **Not run.** GitHub refuses tag pushes from this session (HTTP 403). The owner can run it; the commands are in the evidence file. |
+| 7 | No regression | **Met.** Unit 55/55 on both stores. No adapter source change, so the live suites were not rerun. |
+
+**Deviation from the plan text:** the runtime base is distroless Node 22 on **Debian 13**, not Debian 12. The newest Debian 12 image had 8 fixable high or critical CVEs in glibc and OpenSSL, which failed the gate. Debian 13 scans clean and stays within decision CI-D2 (distroless).
+
+**Added during implementation:**
+- `.gitleaksignore`: the 7 findings already reviewed in the P0 audit, by exact fingerprint.
+- An optional build secret `build_ca`, for building behind a TLS-inspecting proxy. It is never stored in the image.
+
+**Still to do (owner):**
+- Run criterion 6.
+- Create the `adapter-release` environment with reviewers.
+- Resolve B1 before setting `ADAPTER_PUBLISH_ENABLED=true`.
+- Optionally, require the `adapter-ci` checks on `main`.

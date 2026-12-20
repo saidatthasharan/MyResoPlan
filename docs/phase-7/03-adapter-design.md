@@ -90,3 +90,4 @@ All of these are site configuration, made with the REST API by `adapters/erpnext
 | G7 | No OpenAPI file yet; §3 is the contract. | Generate OpenAPI from the zod schemas. |
 | G8 | The audit log is a local file. | Ship it to write-once storage or a SIEM, and re-verify the chain on a schedule. |
 | G9 | Customer update, sales-order cancel, quotations, payments and stock reservations are not implemented. | Add them as MyCuRe needs them (Priority 3). |
+| CI | ~~No CI or container image.~~ **Done 2026-12-20:** GitHub Actions (typecheck, unit tests on SQLite and Postgres, gitleaks, npm audit, licences, image build, smoke test, Trivy) and a distroless non-root image. Publishing is guarded until B1. Evidence: `ci-container-test-runs.txt`. | Run the release guard test; enable publishing after B1. |
