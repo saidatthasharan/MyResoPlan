@@ -208,18 +208,23 @@ export class Domain {
     return supplierOut(await this.erp.getDoc("Supplier", id));
   }
 
-  async createDraftPurchaseOrder(key: string, body: z.infer<typeof PurchaseOrderCreate>) {
-    const existing = await this.findByRef("Purchase Order", key, ["name", "supplier", "items"]);
-    if (existing) {
-      const existingItems = Array.isArray(existing.items) ? existing.items as Record<string, unknown>[] : [];
-      const sameLines = existingItems.length === body.lines.length && body.lines.every((line, index) => {
+  private purchaseOrderMatches(existing: Record<string, unknown>, body: z.infer<typeof PurchaseOrderCreate>): boolean {
+    const existingItems = Array.isArray(existing.items) ? existing.items as Record<string, unknown>[] : [];
+    return existing.supplier === body.supplierId &&
+      existingItems.length === body.lines.length &&
+      body.lines.every((line, index) => {
         const saved = existingItems[index];
         return saved?.item_code === line.itemCode &&
           Number(saved?.qty) === line.qty &&
           (line.rate === undefined || Number(saved?.rate) === line.rate) &&
           (line.warehouse === undefined || saved?.warehouse === line.warehouse);
       });
-      if (existing.supplier !== body.supplierId || !sameLines) {
+  }
+
+  async createDraftPurchaseOrder(key: string, body: z.infer<typeof PurchaseOrderCreate>) {
+    const existing = await this.findByRef("Purchase Order", key, ["name", "supplier", "items"]);
+    if (existing) {
+      if (!this.purchaseOrderMatches(existing, body)) {
         throw new AdapterError(409, "IDEMPOTENCY_CONFLICT", "This Idempotency-Key was already used for a different purchase order");
       }
       return { replayed: true, purchaseOrder: await this.getPurchaseOrder(String(existing.name)) };
@@ -245,7 +250,10 @@ export class Domain {
     } catch (error) {
       if (error instanceof AdapterError && error.code === "CONFLICT") {
         const again = await this.findByRef("Purchase Order", key, ["name", "supplier", "items"]);
-        if (again) return { replayed: true, purchaseOrder: await this.getPurchaseOrder(String(again.name)) };
+        if (again && this.purchaseOrderMatches(again, body)) {
+          return { replayed: true, purchaseOrder: await this.getPurchaseOrder(String(again.name)) };
+        }
+        if (again) throw new AdapterError(409, "IDEMPOTENCY_CONFLICT", "This Idempotency-Key was already used for a different purchase order");
       }
       throw error;
     }
