@@ -229,7 +229,7 @@ The `feat/mysource-procurement-api` branch adds the following MySource-facing en
 | `GET /erp/v1/suppliers/:id` | `suppliers:read` | Read one supplier in the verified tenant |
 | `POST /erp/v1/purchase-orders` | `purchase-orders:write` | Create an idempotent draft Purchase Order only |
 | `GET /erp/v1/purchase-orders/:id` | `purchase-orders:read` | Read a Purchase Order in the verified tenant |
-| `GET /erp/v1/purchase-receipts? supplierId=&limit=&offset=` | `purchase-receipts:read` | List Purchase Receipts for the verified company/tenant |
+| `GET /erp/v1/purchase-receipts?supplierId=&limit=&offset=` | `purchase-receipts:read` | List Purchase Receipts for the verified company/tenant |
 | `GET /erp/v1/purchase-receipts/:id` | `purchase-receipts:read` | Read receipt lines, rejected quantities and PO lineage |
 | `GET /erp/v1/purchase-invoices?supplierId=&limit=&offset=` | `purchase-invoices:read` | List supplier Purchase Invoices for the verified company/tenant |
 | `GET /erp/v1/purchase-invoices/:id` | `purchase-invoices:read` | Read invoice lines and PO/receipt references for matching |
