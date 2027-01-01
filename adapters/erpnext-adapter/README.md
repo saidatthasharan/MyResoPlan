@@ -229,7 +229,14 @@ The `feat/mysource-procurement-api` branch adds the following MySource-facing en
 | `GET /erp/v1/suppliers/:id` | `suppliers:read` | Read one supplier in the verified tenant |
 | `POST /erp/v1/purchase-orders` | `purchase-orders:write` | Create an idempotent draft Purchase Order only |
 | `GET /erp/v1/purchase-orders/:id` | `purchase-orders:read` | Read a Purchase Order in the verified tenant |
+| `GET /erp/v1/purchase-receipts? supplierId=&limit=&offset=` | `purchase-receipts:read` | List Purchase Receipts for the verified company/tenant |
+| `GET /erp/v1/purchase-receipts/:id` | `purchase-receipts:read` | Read receipt lines, rejected quantities and PO lineage |
+| `GET /erp/v1/purchase-invoices?supplierId=&limit=&offset=` | `purchase-invoices:read` | List supplier Purchase Invoices for the verified company/tenant |
+| `GET /erp/v1/purchase-invoices/:id` | `purchase-invoices:read` | Read invoice lines and PO/receipt references for matching |
 
 Purchase-order creation requires an `Idempotency-Key`, validates supplier and line-item identifiers, binds the configured ERPNext company server-side, and never submits or cancels the document. A repeated key with a different supplier or line payload returns 409. The provisioning script adds a unique, read-only `mymark_ref` field to Purchase Order and grants the adapter user only Supplier read and Purchase Order read/create/report permissions plus required reference reads. Signed Supplier and Purchase Order lifecycle webhooks are also provisioned.
 
 These changes are not merged and the provisioning script has not been run against any tenant. The adapter must pass CI and be validated against an isolated ERPNext test tenant before MySource can be considered connected.
+
+
+The receipt and supplier-invoice endpoints are read-only. They return document and line references needed for MySource receiving reconciliation and three-way matching. They do not create, submit, cancel, amend or pay any ERPNext document. Use a separate client ID and secret reference for MySource; the example `mysource-poc` client profile is least-privilege and can be narrowed per environment and tenant.
