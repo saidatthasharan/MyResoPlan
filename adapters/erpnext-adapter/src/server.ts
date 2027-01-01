@@ -10,7 +10,7 @@ import { hostname } from "node:os";
 import { openStore, type AdapterStore } from "./store.ts";
 import { AuditLog, fallbackPathFor, StoreAuditLog, type AuditSink } from "./audit.ts";
 import { ErpClient } from "./erp.ts";
-import { Domain, ListQuery, CustomerCreate, PurchaseOrderCreate, SalesOrderCreate, ErpName, IdempotencyKey } from "./domain.ts";
+import { Domain, ListQuery, CustomerCreate, PurchaseOrderCreate, SalesOrderCreate, ProcurementDocumentListQuery, ErpName, IdempotencyKey } from "./domain.ts";
 import { ReportRunner, publicRun } from "./reports.ts";
 import { EventHub, InboundEventSchema, verifyFrappeSignature } from "./webhooks.ts";
 import { resolveErpCredentials, resolveSecret, type AdapterConfig } from "./config.ts";
@@ -170,6 +170,10 @@ export async function createAdapter(cfg: AdapterConfig): Promise<AdapterApp> {
       return r.purchaseOrder;
     }),
     route("GET", "/erp/v1/purchase-orders/:id", "purchase_order.get", "purchase-orders:read", async (c) => tenantOf(c).domain.getPurchaseOrder(param(c, "id"))),
+    route("GET", "/erp/v1/purchase-receipts", "purchase_receipt.list", "purchase-receipts:read", async (c) => tenantOf(c).domain.listPurchaseReceipts(parse(ProcurementDocumentListQuery, query(c), "query"))),
+    route("GET", "/erp/v1/purchase-receipts/:id", "purchase_receipt.get", "purchase-receipts:read", async (c) => tenantOf(c).domain.getPurchaseReceipt(param(c, "id"))),
+    route("GET", "/erp/v1/purchase-invoices", "purchase_invoice.list", "purchase-invoices:read", async (c) => tenantOf(c).domain.listPurchaseInvoices(parse(ProcurementDocumentListQuery, query(c), "query"))),
+    route("GET", "/erp/v1/purchase-invoices/:id", "purchase_invoice.get", "purchase-invoices:read", async (c) => tenantOf(c).domain.getPurchaseInvoice(param(c, "id"))),
     route("POST", "/erp/v1/sales-orders", "sales_order.create", "sales-orders:write", async (c) => {
       const key = idemKey(c);
       const r = await tenantOf(c).domain.createSalesOrder(key, parse(SalesOrderCreate, c.body, "sales order"));
