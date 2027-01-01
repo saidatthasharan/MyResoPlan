@@ -218,3 +218,18 @@ Behind a TLS-inspecting proxy, add `--secret id=build_ca,src=<ca-file>`. It is u
 Live ERPNext suites are not part of CI. Run them by hand before a release tag, and keep the evidence.
 
 `.gitleaksignore` lists the 7 findings already reviewed in the Phase 7 security audit, by exact fingerprint. Add entries only after a written review.
+
+## Procurement API extension (feature branch)
+
+The `feat/mysource-procurement-api` branch adds the following MySource-facing endpoints:
+
+| Method and path | Scope | Behaviour |
+|---|---|---|
+| `GET /erp/v1/suppliers?search=&limit=&offset=` | `suppliers:read` | List active suppliers for the verified tenant |
+| `GET /erp/v1/suppliers/:id` | `suppliers:read` | Read one supplier in the verified tenant |
+| `POST /erp/v1/purchase-orders` | `purchase-orders:write` | Create an idempotent draft Purchase Order only |
+| `GET /erp/v1/purchase-orders/:id` | `purchase-orders:read` | Read a Purchase Order in the verified tenant |
+
+Purchase-order creation requires an `Idempotency-Key`, validates supplier and line-item identifiers, binds the configured ERPNext company server-side, and never submits or cancels the document. A repeated key with a different supplier or line payload returns 409. The provisioning script adds a unique, read-only `mymark_ref` field to Purchase Order and grants the adapter user only Supplier read and Purchase Order read/create/report permissions plus required reference reads. Signed Supplier and Purchase Order lifecycle webhooks are also provisioned.
+
+These changes are not merged and the provisioning script has not been run against any tenant. The adapter must pass CI and be validated against an isolated ERPNext test tenant before MySource can be considered connected.

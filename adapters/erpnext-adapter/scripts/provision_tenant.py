@@ -5,7 +5,7 @@ Run by a MyMark operator with the site's admin API key (read from the secrets di
 Idempotent: re-running reuses what exists. Writes new secrets ONLY to the secrets directory (mode 600).
 
 What it does on the tenant site:
-  1. Custom Field `mymark_ref` (Data, unique, read-only, no-copy) on Customer and Sales Order:
+  1. Custom Field `mymark_ref` (Data, unique, read-only, no-copy) on Customer, Sales Order and Purchase Order:
      stores the caller's Idempotency-Key, so a retried create returns the same record.
   2. A dedicated API user mymark.adapter@<tenant>.example.com with only the roles the adapter needs,
      and an API key for it  ->  <secrets>/adapter/<tenant>-erp-api.json
@@ -40,6 +40,13 @@ ROLE_PERMS = {
 	# write: Frappe submits by saving with docstatus=1, so submit alone is refused (found in testing).
 	"Sales Order": ["read", "create", "write", "submit", "report"],
 	"Sales Invoice": ["read", "report"],
+	"Supplier": ["read", "report"],
+	# Purchase Order is draft-create only through this adapter; no submit or cancel permission.
+	"Purchase Order": ["read", "create", "report"],
+	"Company": ["read"],
+	"Warehouse": ["read"],
+	"UOM": ["read"],
+	"Currency": ["read"],
 	# read only: the Accounts Receivable Summary report reads journal entries (found in testing).
 	"Journal Entry": ["read"],
 	"Item": ["read"],
@@ -79,13 +86,17 @@ def ensure_adapter_role(c) -> dict:
 	return {"role": ADAPTER_ROLE, "doctype_perms": ROLE_PERMS, "reports": ROLE_REPORTS}
 EVENTS = [
 	# (doctype, docevent, MyMark event name)
+	("Supplier", "after_insert", "supplier.created"),
+	("Supplier", "on_update", "supplier.updated"),
+	("Purchase Order", "on_submit", "purchase_order.submitted"),
+	("Purchase Order", "on_cancel", "purchase_order.cancelled"),
 	("Customer", "after_insert", "customer.created"),
 	("Customer", "on_update", "customer.updated"),
 	("Sales Order", "on_submit", "sales_order.submitted"),
 	("Sales Order", "on_cancel", "sales_order.cancelled"),
 	("Sales Invoice", "on_submit", "sales_invoice.submitted"),
 ]
-REF_DOCTYPES = {"Customer": "customer_type", "Sales Order": "customer"}
+REF_DOCTYPES = {"Customer": "customer_type", "Sales Order": "customer", "Purchase Order": "supplier"}
 
 
 def write_secret(path: Path, text: str) -> None:

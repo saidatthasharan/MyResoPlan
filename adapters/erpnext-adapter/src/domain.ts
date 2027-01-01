@@ -27,6 +27,18 @@ export const CustomerCreate = z.strictObject({
   territory: SafeText(140).optional(),
 });
 
+export const PurchaseOrderCreate = z.strictObject({
+  supplierId: ErpName,
+  transactionDate: isoDate.optional(),
+  scheduleDate: isoDate,
+  lines: z.array(z.strictObject({
+    itemCode: ErpName,
+    qty: z.number().positive().max(1e9),
+    rate: z.number().min(0).max(1e12).optional(),
+    warehouse: ErpName.optional(),
+  })).min(1).max(200),
+});
+
 export const SalesOrderCreate = z.strictObject({
   customerId: ErpName,
   orderDate: isoDate.optional(),
@@ -69,6 +81,36 @@ function salesOrderOut(d: Record<string, unknown>) {
     docStatus: d.docstatus === 1 ? "submitted" : d.docstatus === 2 ? "cancelled" : "draft",
     orderDate: d.transaction_date,
     deliveryDate: d.delivery_date,
+    currency: d.currency,
+    grandTotal: d.grand_total,
+    mymarkRef: d.mymark_ref ?? null,
+    lines: items.map((i) => ({ itemCode: i.item_code, qty: i.qty, rate: i.rate, amount: i.amount, warehouse: i.warehouse })),
+  };
+}
+
+function supplierOut(d: Record<string, unknown>) {
+  return {
+    id: d.name,
+    name: d.supplier_name,
+    type: d.supplier_type,
+    group: d.supplier_group,
+    country: d.country,
+    disabled: d.disabled === 1,
+    mymarkRef: d.mymark_ref ?? null,
+    modifiedAt: d.modified,
+  };
+}
+const SUPPLIER_FIELDS = ["name", "supplier_name", "supplier_type", "supplier_group", "country", "disabled", "mymark_ref", "modified"];
+
+function purchaseOrderOut(d: Record<string, unknown>) {
+  const items = Array.isArray(d.items) ? (d.items as Record<string, unknown>[]) : [];
+  return {
+    id: d.name,
+    supplierId: d.supplier,
+    status: d.status,
+    docStatus: d.docstatus === 1 ? "submitted" : d.docstatus === 2 ? "cancelled" : "draft",
+    transactionDate: d.transaction_date,
+    scheduleDate: d.schedule_date,
     currency: d.currency,
     grandTotal: d.grand_total,
     mymarkRef: d.mymark_ref ?? null,
@@ -147,6 +189,83 @@ export class Domain {
       limit: q.limit,
       offset: q.offset,
     };
+  }
+
+  async listSuppliers(q: z.infer<typeof ListQuery>) {
+    const filters: Filter[] = [["disabled", "=", 0]];
+    if (q.search) filters.push(["supplier_name", "like", `%${q.search}%`]);
+    const rows = await this.erp.getList("Supplier", {
+      fields: SUPPLIER_FIELDS,
+      filters,
+      limit: q.limit,
+      start: q.offset,
+      orderBy: "modified desc",
+    });
+    return { data: rows.map(supplierOut), limit: q.limit, offset: q.offset };
+  }
+
+  async getSupplier(id: string) {
+    return supplierOut(await this.erp.getDoc("Supplier", id));
+  }
+
+  private purchaseOrderMatches(existing: ReturnType<typeof purchaseOrderOut>, body: z.infer<typeof PurchaseOrderCreate>): boolean {
+    return existing.supplierId === body.supplierId &&
+      existing.lines.length === body.lines.length &&
+      body.lines.every((line, index) => {
+        const saved = existing.lines[index];
+        return saved?.itemCode === line.itemCode &&
+          Number(saved?.qty) === line.qty &&
+          (line.rate === undefined || Number(saved?.rate) === line.rate) &&
+          (line.warehouse === undefined || saved?.warehouse === line.warehouse);
+      });
+  }
+
+  async createDraftPurchaseOrder(key: string, body: z.infer<typeof PurchaseOrderCreate>) {
+    const existing = await this.findByRef("Purchase Order", key, ["name", "supplier"]);
+    if (existing) {
+      const saved = await this.getPurchaseOrder(String(existing.name));
+      if (!this.purchaseOrderMatches(saved, body)) {
+        throw new AdapterError(409, "IDEMPOTENCY_CONFLICT", "This Idempotency-Key was already used for a different purchase order");
+      }
+      return { replayed: true, purchaseOrder: saved };
+    }
+
+    const today = new Date().toISOString().slice(0, 10);
+    let doc: Record<string, unknown>;
+    try {
+      doc = await this.erp.insert("Purchase Order", {
+        supplier: body.supplierId,
+        company: this.company,
+        transaction_date: body.transactionDate ?? today,
+        schedule_date: body.scheduleDate,
+        mymark_ref: key,
+        items: body.lines.map((line) => ({
+          item_code: line.itemCode,
+          qty: line.qty,
+          schedule_date: body.scheduleDate,
+          ...(line.rate !== undefined ? { rate: line.rate } : {}),
+          ...(line.warehouse ? { warehouse: line.warehouse } : {}),
+        })),
+      });
+    } catch (error) {
+      if (error instanceof AdapterError && error.code === "CONFLICT") {
+        const again = await this.findByRef("Purchase Order", key, ["name", "supplier"]);
+        if (again) {
+          const saved = await this.getPurchaseOrder(String(again.name));
+          if (this.purchaseOrderMatches(saved, body)) return { replayed: true, purchaseOrder: saved };
+          throw new AdapterError(409, "IDEMPOTENCY_CONFLICT", "This Idempotency-Key was already used for a different purchase order");
+        }
+      }
+      throw error;
+    }
+    // Intentionally never submits the document. Approval and posting remain a separate ERP action.
+    return { replayed: false, purchaseOrder: purchaseOrderOut(doc) };
+  }
+
+  async getPurchaseOrder(id: string) {
+    const doc = await this.erp.getDoc("Purchase Order", id);
+    if (doc.company !== this.company) throw new AdapterError(404, "NOT_FOUND", "Record not found");
+    return purchaseOrderOut(doc);
   }
 
   async createSalesOrder(key: string, body: z.infer<typeof SalesOrderCreate>) {

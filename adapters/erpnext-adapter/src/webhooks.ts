@@ -29,7 +29,7 @@ export function signOutbound(secret: string, timestamp: number, body: string): s
 
 /** What the provisioning script configures ERPNext to send (webhook_json template). */
 export const InboundEventSchema = z.strictObject({
-  event: z.enum(["customer.created", "customer.updated", "sales_order.submitted", "sales_order.cancelled", "sales_invoice.submitted"]),
+  event: z.enum(["supplier.created", "supplier.updated", "purchase_order.submitted", "purchase_order.cancelled", "customer.created", "customer.updated", "sales_order.submitted", "sales_order.cancelled", "sales_invoice.submitted"]),
   doctype: z.string().max(140),
   name: z.string().min(1).max(140),
   modified: z.string().max(40),
