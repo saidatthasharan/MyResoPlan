@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { ErpClient } from "../../src/erp.ts";
-import { Domain } from "../../src/domain.ts";
+import { Domain, PurchaseOrderCreate } from "../../src/domain.ts";
 
 function fakeErp() {
   const inserted: Array<{ doctype: string; doc: Record<string, unknown> }> = [];
@@ -93,15 +93,12 @@ test("draft purchase-order idempotency rejects a changed payload", async () => {
   );
 });
 
-test("draft purchase-order schema rejects invalid dates, empty lines and unknown fields", async () => {
-  const { erp } = fakeErp();
-  const domain = new Domain(erp, "Tenant Company");
-  await assert.rejects(
-    () => domain.createDraftPurchaseOrder("mysource-t1-po-0003", {
-      supplierId: "SUP-0001",
-      scheduleDate: "not-a-date",
-      lines: [],
-      submit: true,
-    } as never),
-  );
+test("draft purchase-order schema rejects invalid dates, empty lines and unknown fields", () => {
+  const result = PurchaseOrderCreate.safeParse({
+    supplierId: "SUP-0001",
+    scheduleDate: "not-a-date",
+    lines: [],
+    submit: true,
+  });
+  assert.equal(result.success, false);
 });
