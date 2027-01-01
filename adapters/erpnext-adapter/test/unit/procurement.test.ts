@@ -49,6 +49,7 @@ function fakeErp() {
       const doc = {
         name, ...body, status: "Draft", docstatus: 0, currency: "INR",
         grand_total: 1250,
+        ...(Array.isArray(body.items) ? { items: (body.items as Record<string, unknown>[]).map((item, index) => ({ ...item, name: `PO-ROW-${index + 1}` })) } : {}),
       };
       inserted.push({ doctype, doc });
       docs.set(`${doctype}:${name}`, doc);
@@ -80,6 +81,7 @@ test("draft purchase-order create is idempotent and never submits the ERPNext do
   const first = await domain.createDraftPurchaseOrder("mysource-t1-po-0001", body);
   assert.equal(first.replayed, false);
   assert.equal(first.purchaseOrder.docStatus, "draft");
+  assert.equal(first.purchaseOrder.lines[0]?.lineId, "PO-ROW-1");
   assert.equal(inserted.length, 1);
   const saved = inserted[0]!.doc;
   assert.equal(saved.supplier, "SUP-0001");
