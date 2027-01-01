@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { ErpClient } from "../../src/erp.ts";
 import { Domain, PurchaseOrderCreate } from "../../src/domain.ts";
+import { InboundEventSchema } from "../../src/webhooks.ts";
 
 function fakeErp() {
   const inserted: Array<{ doctype: string; doc: Record<string, unknown> }> = [];
@@ -101,4 +102,17 @@ test("draft purchase-order schema rejects invalid dates, empty lines and unknown
     submit: true,
   });
   assert.equal(result.success, false);
+});
+
+test("supplier and purchase-order webhook events pass the strict inbound event contract", () => {
+  for (const event of ["supplier.created", "supplier.updated", "purchase_order.submitted", "purchase_order.cancelled"]) {
+    const result = InboundEventSchema.safeParse({
+      event,
+      doctype: event.startsWith("supplier") ? "Supplier" : "Purchase Order",
+      name: "DOC-0001",
+      modified: "2027-01-01 10:00:00",
+      mymark_ref: "mysource-test-0001",
+    });
+    assert.equal(result.success, true, `expected ${event} to be accepted`);
+  }
 });
