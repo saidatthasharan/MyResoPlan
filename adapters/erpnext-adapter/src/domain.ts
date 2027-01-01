@@ -20,6 +20,12 @@ export const ListQuery = z.strictObject({
   offset: z.coerce.number().int().min(0).max(100000).default(0),
 });
 
+export const ProcurementDocumentListQuery = z.strictObject({
+  supplierId: ErpName.optional(),
+  limit: z.coerce.number().int().min(1).max(100).default(20),
+  offset: z.coerce.number().int().min(0).max(100000).default(0),
+});
+
 export const CustomerCreate = z.strictObject({
   name: SafeText(140),
   type: z.enum(["Company", "Individual"]).default("Company"),
@@ -115,6 +121,56 @@ function purchaseOrderOut(d: Record<string, unknown>) {
     grandTotal: d.grand_total,
     mymarkRef: d.mymark_ref ?? null,
     lines: items.map((i) => ({ itemCode: i.item_code, qty: i.qty, rate: i.rate, amount: i.amount, warehouse: i.warehouse })),
+  };
+}
+
+function purchaseReceiptOut(d: Record<string, unknown>) {
+  const items = Array.isArray(d.items) ? (d.items as Record<string, unknown>[]) : [];
+  return {
+    id: d.name,
+    supplierId: d.supplier,
+    purchaseOrderId: items.find((item) => typeof item.purchase_order === "string")?.purchase_order ?? null,
+    status: d.status,
+    docStatus: d.docstatus === 1 ? "submitted" : d.docstatus === 2 ? "cancelled" : "draft",
+    postingDate: d.posting_date,
+    currency: d.currency,
+    grandTotal: d.grand_total,
+    modifiedAt: d.modified,
+    lines: items.map((item) => ({
+      itemCode: item.item_code,
+      quantity: item.qty,
+      rejectedQuantity: item.rejected_qty ?? 0,
+      warehouse: item.warehouse,
+      purchaseOrderId: item.purchase_order ?? null,
+      purchaseOrderLineId: item.purchase_order_item ?? null,
+    })),
+  };
+}
+
+function purchaseInvoiceOut(d: Record<string, unknown>) {
+  const items = Array.isArray(d.items) ? (d.items as Record<string, unknown>[]) : [];
+  return {
+    id: d.name,
+    supplierId: d.supplier,
+    supplierInvoiceNumber: d.bill_no ?? null,
+    supplierInvoiceDate: d.bill_date ?? null,
+    postingDate: d.posting_date,
+    dueDate: d.due_date,
+    status: d.status,
+    docStatus: d.docstatus === 1 ? "submitted" : d.docstatus === 2 ? "cancelled" : "draft",
+    currency: d.currency,
+    grandTotal: d.grand_total,
+    outstandingAmount: d.outstanding_amount,
+    modifiedAt: d.modified,
+    lines: items.map((item) => ({
+      itemCode: item.item_code,
+      quantity: item.qty,
+      rate: item.rate,
+      amount: item.amount,
+      purchaseOrderId: item.purchase_order ?? null,
+      purchaseReceiptId: item.purchase_receipt ?? null,
+      purchaseOrderLineId: item.po_detail ?? null,
+    })),
   };
 }
 
@@ -266,6 +322,55 @@ export class Domain {
     const doc = await this.erp.getDoc("Purchase Order", id);
     if (doc.company !== this.company) throw new AdapterError(404, "NOT_FOUND", "Record not found");
     return purchaseOrderOut(doc);
+  }
+
+  async listPurchaseReceipts(q: z.infer<typeof ProcurementDocumentListQuery>) {
+    const filters: Filter[] = [["company", "=", this.company]];
+    if (q.supplierId) filters.push(["supplier", "=", q.supplierId]);
+    const rows = await this.erp.getList("Purchase Receipt", {
+      fields: ["name", "supplier", "posting_date", "status", "docstatus", "currency", "grand_total", "modified"],
+      filters, limit: q.limit, start: q.offset, orderBy: "posting_date desc",
+    });
+    return {
+      data: rows.map((row) => ({
+        id: row.name, supplierId: row.supplier, postingDate: row.posting_date,
+        status: row.status, docStatus: row.docstatus === 1 ? "submitted" : row.docstatus === 2 ? "cancelled" : "draft",
+        currency: row.currency, grandTotal: row.grand_total, modifiedAt: row.modified,
+      })),
+      limit: q.limit, offset: q.offset,
+    };
+  }
+
+  async getPurchaseReceipt(id: string) {
+    const doc = await this.erp.getDoc("Purchase Receipt", id);
+    if (doc.company !== this.company) throw new AdapterError(404, "NOT_FOUND", "Record not found");
+    return purchaseReceiptOut(doc);
+  }
+
+  async listPurchaseInvoices(q: z.infer<typeof ProcurementDocumentListQuery>) {
+    const filters: Filter[] = [["company", "=", this.company]];
+    if (q.supplierId) filters.push(["supplier", "=", q.supplierId]);
+    const rows = await this.erp.getList("Purchase Invoice", {
+      fields: ["name", "supplier", "bill_no", "bill_date", "posting_date", "due_date", "status", "docstatus", "currency", "grand_total", "outstanding_amount", "modified"],
+      filters, limit: q.limit, start: q.offset, orderBy: "posting_date desc",
+    });
+    return {
+      data: rows.map((row) => ({
+        id: row.name, supplierId: row.supplier, supplierInvoiceNumber: row.bill_no ?? null,
+        supplierInvoiceDate: row.bill_date ?? null, postingDate: row.posting_date,
+        dueDate: row.due_date, status: row.status,
+        docStatus: row.docstatus === 1 ? "submitted" : row.docstatus === 2 ? "cancelled" : "draft",
+        currency: row.currency, grandTotal: row.grand_total, outstandingAmount: row.outstanding_amount,
+        modifiedAt: row.modified,
+      })),
+      limit: q.limit, offset: q.offset,
+    };
+  }
+
+  async getPurchaseInvoice(id: string) {
+    const doc = await this.erp.getDoc("Purchase Invoice", id);
+    if (doc.company !== this.company) throw new AdapterError(404, "NOT_FOUND", "Record not found");
+    return purchaseInvoiceOut(doc);
   }
 
   async createSalesOrder(key: string, body: z.infer<typeof SalesOrderCreate>) {
