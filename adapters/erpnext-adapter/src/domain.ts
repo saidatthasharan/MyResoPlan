@@ -208,13 +208,12 @@ export class Domain {
     return supplierOut(await this.erp.getDoc("Supplier", id));
   }
 
-  private purchaseOrderMatches(existing: Record<string, unknown>, body: z.infer<typeof PurchaseOrderCreate>): boolean {
-    const existingItems = Array.isArray(existing.items) ? existing.items as Record<string, unknown>[] : [];
-    return existing.supplier === body.supplierId &&
-      existingItems.length === body.lines.length &&
+  private purchaseOrderMatches(existing: ReturnType<typeof purchaseOrderOut>, body: z.infer<typeof PurchaseOrderCreate>): boolean {
+    return existing.supplierId === body.supplierId &&
+      existing.lines.length === body.lines.length &&
       body.lines.every((line, index) => {
-        const saved = existingItems[index];
-        return saved?.item_code === line.itemCode &&
+        const saved = existing.lines[index];
+        return saved?.itemCode === line.itemCode &&
           Number(saved?.qty) === line.qty &&
           (line.rate === undefined || Number(saved?.rate) === line.rate) &&
           (line.warehouse === undefined || saved?.warehouse === line.warehouse);
@@ -222,12 +221,13 @@ export class Domain {
   }
 
   async createDraftPurchaseOrder(key: string, body: z.infer<typeof PurchaseOrderCreate>) {
-    const existing = await this.findByRef("Purchase Order", key, ["name", "supplier", "items"]);
+    const existing = await this.findByRef("Purchase Order", key, ["name", "supplier"]);
     if (existing) {
-      if (!this.purchaseOrderMatches(existing, body)) {
+      const saved = await this.getPurchaseOrder(String(existing.name));
+      if (!this.purchaseOrderMatches(saved, body)) {
         throw new AdapterError(409, "IDEMPOTENCY_CONFLICT", "This Idempotency-Key was already used for a different purchase order");
       }
-      return { replayed: true, purchaseOrder: await this.getPurchaseOrder(String(existing.name)) };
+      return { replayed: true, purchaseOrder: saved };
     }
 
     const today = new Date().toISOString().slice(0, 10);
@@ -249,11 +249,12 @@ export class Domain {
       });
     } catch (error) {
       if (error instanceof AdapterError && error.code === "CONFLICT") {
-        const again = await this.findByRef("Purchase Order", key, ["name", "supplier", "items"]);
-        if (again && this.purchaseOrderMatches(again, body)) {
-          return { replayed: true, purchaseOrder: await this.getPurchaseOrder(String(again.name)) };
+        const again = await this.findByRef("Purchase Order", key, ["name", "supplier"]);
+        if (again) {
+          const saved = await this.getPurchaseOrder(String(again.name));
+          if (this.purchaseOrderMatches(saved, body)) return { replayed: true, purchaseOrder: saved };
+          throw new AdapterError(409, "IDEMPOTENCY_CONFLICT", "This Idempotency-Key was already used for a different purchase order");
         }
-        if (again) throw new AdapterError(409, "IDEMPOTENCY_CONFLICT", "This Idempotency-Key was already used for a different purchase order");
       }
       throw error;
     }
