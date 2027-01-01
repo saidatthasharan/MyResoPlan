@@ -90,7 +90,7 @@ function salesOrderOut(d: Record<string, unknown>) {
     currency: d.currency,
     grandTotal: d.grand_total,
     mymarkRef: d.mymark_ref ?? null,
-    lines: items.map((i) => ({ itemCode: i.item_code, qty: i.qty, rate: i.rate, amount: i.amount, warehouse: i.warehouse })),
+    lines: items.map((i) => ({ lineId: i.name, itemCode: i.item_code, qty: i.qty, rate: i.rate, amount: i.amount, warehouse: i.warehouse })),
   };
 }
 
