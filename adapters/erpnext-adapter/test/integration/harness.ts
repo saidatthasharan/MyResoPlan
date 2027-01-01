@@ -17,7 +17,7 @@ import { signServiceToken } from "../../src/auth.ts";
 
 export const SECRETS = process.env.MYMARK_ADAPTER_SECRETS ?? "/root/.mymark-poc/adapter";
 export const PORT = 8790; // the port the provisioned ERPNext webhooks call
-export const ALL_SCOPES = ["customers:read", "customers:write", "items:read", "sales-orders:read", "sales-orders:write", "invoices:read", "reports:run", "events:read"];
+export const ALL_SCOPES = ["customers:read", "customers:write", "items:read", "sales-orders:read", "sales-orders:write", "invoices:read", "purchase-receipts:read", "purchase-invoices:read", "reports:run", "events:read"];
 
 function ensureKey(name: string): string {
   const f = path.join(SECRETS, name);
