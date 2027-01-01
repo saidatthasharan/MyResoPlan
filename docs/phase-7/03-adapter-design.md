@@ -55,6 +55,10 @@ The adapter is a separate MyMark service. Other MyMark products (MyCuRe first) c
 | `GET /erp/v1/customers/:id/invoices` | invoices:read | Submitted invoices with balances |
 | `GET /erp/v1/customers/:id/ar-summary` | invoices:read | Total outstanding and overdue |
 | `GET /erp/v1/items?search=` | items:read | Sellable items |
+| `GET /erp/v1/suppliers?search=&limit=&offset=` | suppliers:read | List active suppliers in the token's ERP tenant |
+| `GET /erp/v1/suppliers/:id` | suppliers:read | One supplier in the token's ERP tenant |
+| `POST /erp/v1/purchase-orders` (Idempotency-Key) | purchase-orders:write | Create an ERPNext draft Purchase Order; never submits it |
+| `GET /erp/v1/purchase-orders/:id` | purchase-orders:read | Read one Purchase Order in the token's ERP tenant |
 | `POST /erp/v1/sales-orders` (Idempotency-Key) | sales-orders:write | Create a sales order, optionally submitted (e.g. from a won CRM deal) |
 | `GET /erp/v1/sales-orders/:id` | sales-orders:read | One sales order |
 | `POST /erp/v1/reports/{stock-balance\|accounts-receivable-summary}/runs` | reports:run | Start a report run |
@@ -91,3 +95,7 @@ All of these are site configuration, made with the REST API by `adapters/erpnext
 | G8 | ~~The audit log is a local file.~~ **Fixed 2026-12-20:** with `"audit": { "sink": "store" }` records go to an append-only `audit_log` table in the store; on Postgres every copy writes to one central table, one hash chain per copy. The database refuses UPDATE and DELETE. `npm run audit -- verify` and `heads` check the chains. A failed write goes to a local fallback file. Evidence: `g8-audit-and-crm-security-test-runs.txt`. | Remaining: a separate table-owner role (AD-3), an off-host copy (write-once storage or a SIEM), and a scheduled `verify` run. |
 | G9 | Customer update, sales-order cancel, quotations, payments and stock reservations are not implemented. | Add them as MyCuRe needs them (Priority 3). |
 | CI | ~~No CI or container image.~~ **Done 2026-12-20:** GitHub Actions (typecheck, unit tests on SQLite and Postgres, gitleaks, npm audit, licences, image build, smoke test, Trivy) and a distroless non-root image. Publishing is guarded until B1. Evidence: `ci-container-test-runs.txt`. | Run the release guard test; enable publishing after B1. |
+
+## MySource procurement extension (feature branch)
+
+The adapter now includes a scoped supplier read API and idempotent draft Purchase Order creation. The purchase-order endpoint deliberately has no submit/cancel operation; it creates a draft only. The tenant provisioning script adds a unique read-only `mymark_ref` field to Purchase Order, grants the adapter role Supplier read and Purchase Order read/create (plus the minimum reference-document read permissions), and provisions signed Supplier and Purchase Order webhooks. These changes are on `feat/mysource-procurement-api`; they have not been merged or applied to any tenant site. The provisioning script must be reviewed and explicitly run against a dedicated test tenant before a live MySource handshake can be claimed.
