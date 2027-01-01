@@ -156,6 +156,29 @@ test("T09 invoices and AR summary for an invoiced customer; tenant-b cannot see 
   assert.equal(b.status, 404);
 });
 
+test("T09b purchase receipt and supplier invoice read APIs require their dedicated scopes", async () => {
+  const receipts = await h.call("GET", "/erp/v1/purchase-receipts?limit=10", { token: A() });
+  assert.equal(receipts.status, 200, receipts.text);
+  assert.ok(Array.isArray(receipts.json.data));
+  const invoices = await h.call("GET", "/erp/v1/purchase-invoices?limit=10", { token: A() });
+  assert.equal(invoices.status, 200, invoices.text);
+  assert.ok(Array.isArray(invoices.json.data));
+
+  const noReceiptScope = await h.call("GET", "/erp/v1/purchase-receipts", {
+    token: h.token("test-readonly-a", "tenant-a", "items:read"),
+  });
+  assert.equal(noReceiptScope.status, 403);
+  assert.equal(noReceiptScope.json.error.code, "INSUFFICIENT_SCOPE");
+  const noInvoiceScope = await h.call("GET", "/erp/v1/purchase-invoices", {
+    token: h.token("test-readonly-a", "tenant-a", "items:read"),
+  });
+  assert.equal(noInvoiceScope.status, 403);
+  assert.equal(noInvoiceScope.json.error.code, "INSUFFICIENT_SCOPE");
+
+  const invalidSupplier = await h.call("GET", "/erp/v1/purchase-invoices?supplierId=%25", { token: A() });
+  assert.equal(invalidSupplier.status, 400);
+});
+
 test("T10 async report: Stock Balance runs as an ERPNext prepared report (202, poll, completed)", async () => {
   const today = new Date().toISOString().slice(0, 10);
   const start = await h.call("POST", "/erp/v1/reports/stock-balance/runs", { token: A(), body: { filters: { fromDate: "2026-01-01", toDate: today } } });
