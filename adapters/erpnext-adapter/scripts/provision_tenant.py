@@ -40,6 +40,13 @@ ROLE_PERMS = {
 	# write: Frappe submits by saving with docstatus=1, so submit alone is refused (found in testing).
 	"Sales Order": ["read", "create", "write", "submit", "report"],
 	"Sales Invoice": ["read", "report"],
+	"Supplier": ["read", "report"],
+	# Purchase Order is draft-create only through this adapter; no submit or cancel permission.
+	"Purchase Order": ["read", "create", "report"],
+	"Company": ["read"],
+	"Warehouse": ["read"],
+	"UOM": ["read"],
+	"Currency": ["read"],
 	# read only: the Accounts Receivable Summary report reads journal entries (found in testing).
 	"Journal Entry": ["read"],
 	"Item": ["read"],
@@ -79,6 +86,10 @@ def ensure_adapter_role(c) -> dict:
 	return {"role": ADAPTER_ROLE, "doctype_perms": ROLE_PERMS, "reports": ROLE_REPORTS}
 EVENTS = [
 	# (doctype, docevent, MyMark event name)
+	("Supplier", "after_insert", "supplier.created"),
+	("Supplier", "on_update", "supplier.updated"),
+	("Purchase Order", "on_submit", "purchase_order.submitted"),
+	("Purchase Order", "on_cancel", "purchase_order.cancelled"),
 	("Supplier", "after_insert", "supplier.created"),
 	("Supplier", "on_update", "supplier.updated"),
 	("Purchase Order", "on_submit", "purchase_order.submitted"),
