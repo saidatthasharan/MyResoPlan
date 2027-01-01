@@ -30,6 +30,11 @@
       "secretRefs": ["file:client-mycure-poc.key"],
       "scopes": ["customers:read", "customers:write", "items:read", "sales-orders:read", "sales-orders:write", "invoices:read", "reports:run", "events:read"],
       "tenants": ["tenant-a", "tenant-b"]
+    },
+    "mysource-poc": {
+      "secretRefs": ["file:client-mysource-poc.key"],
+      "scopes": ["suppliers:read", "items:read", "purchase-orders:read", "purchase-orders:write", "purchase-receipts:read", "purchase-invoices:read"],
+      "tenants": ["tenant-a", "tenant-b"]
     }
   },
   "subscribers": [
