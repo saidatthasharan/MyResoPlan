@@ -10,7 +10,7 @@ import { hostname } from "node:os";
 import { openStore, type AdapterStore } from "./store.ts";
 import { AuditLog, fallbackPathFor, StoreAuditLog, type AuditSink } from "./audit.ts";
 import { ErpClient } from "./erp.ts";
-import { Domain, ListQuery, CustomerCreate, SalesOrderCreate, ErpName, IdempotencyKey } from "./domain.ts";
+import { Domain, ListQuery, CustomerCreate, PurchaseOrderCreate, SalesOrderCreate, ErpName, IdempotencyKey } from "./domain.ts";
 import { ReportRunner, publicRun } from "./reports.ts";
 import { EventHub, InboundEventSchema, verifyFrappeSignature } from "./webhooks.ts";
 import { resolveErpCredentials, resolveSecret, type AdapterConfig } from "./config.ts";
@@ -159,6 +159,17 @@ export async function createAdapter(cfg: AdapterConfig): Promise<AdapterApp> {
     route("GET", "/erp/v1/customers/:id/invoices", "invoice.list", "invoices:read", async (c) => tenantOf(c).domain.customerInvoices(param(c, "id"), parse(ListQuery, query(c), "query"))),
     route("GET", "/erp/v1/customers/:id/ar-summary", "invoice.ar_summary", "invoices:read", async (c) => tenantOf(c).domain.customerArSummary(param(c, "id"))),
     route("GET", "/erp/v1/items", "item.list", "items:read", async (c) => tenantOf(c).domain.listItems(parse(ListQuery, query(c), "query"))),
+    route("GET", "/erp/v1/suppliers", "supplier.list", "suppliers:read", async (c) => tenantOf(c).domain.listSuppliers(parse(ListQuery, query(c), "query"))),
+    route("GET", "/erp/v1/suppliers/:id", "supplier.get", "suppliers:read", async (c) => tenantOf(c).domain.getSupplier(param(c, "id"))),
+    route("POST", "/erp/v1/purchase-orders", "purchase_order.draft_create", "purchase-orders:write", async (c) => {
+      const key = idemKey(c);
+      const r = await tenantOf(c).domain.createDraftPurchaseOrder(key, parse(PurchaseOrderCreate, c.body, "purchase order"));
+      c.status = r.replayed ? 200 : 201;
+      c.target = String(r.purchaseOrder.id);
+      if (r.replayed) c.headers["Idempotent-Replayed"] = "true";
+      return r.purchaseOrder;
+    }),
+    route("GET", "/erp/v1/purchase-orders/:id", "purchase_order.get", "purchase-orders:read", async (c) => tenantOf(c).domain.getPurchaseOrder(param(c, "id"))),
     route("POST", "/erp/v1/sales-orders", "sales_order.create", "sales-orders:write", async (c) => {
       const key = idemKey(c);
       const r = await tenantOf(c).domain.createSalesOrder(key, parse(SalesOrderCreate, c.body, "sales order"));
